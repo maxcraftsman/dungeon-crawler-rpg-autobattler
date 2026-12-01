@@ -136,9 +136,8 @@ function showTooltip(event){
     detail.className='forecast-details';
     const stats=[];
     for(const enemy of enemies){
-      stats.push([enemy.name+' · '+enemy.tier+' · '+enemy.element,'HP '+enemy.hp+'/'+enemy.max_hp+' · MP '+enemy.mp+'/'+enemy.max_mp+' · INIT '+enemy.initiative]);
       const target=players.find(u=>u.hp>0);
-      if(target)stats.push(['Урон физ. / маг. по '+target.name,physicalDamage(enemy)+' / '+magicDamage(enemy,target)]);
+      stats.push([enemy.name+' · '+enemy.tier+' · '+enemy.element,'HP '+enemy.hp+'/'+enemy.max_hp+' · MP '+enemy.mp+'/'+enemy.max_mp+' · INIT '+enemy.initiative+(target?' · ATK '+physicalDamage(enemy)+'/'+magicDamage(enemy,target):'')]);
     }
     if(prediction){
       stats.push(['Раундов',prediction.rounds],['Выжившие',prediction.players.filter(u=>u.hp>0).length+' / '+players.length]);

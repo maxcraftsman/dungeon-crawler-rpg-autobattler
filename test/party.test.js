@@ -7,7 +7,7 @@ import {ExpeditionManager} from '../src/expedition-manager.js';
 import {createFloor} from '../src/event-placer.js';
 import {destination} from '../src/movement.js';
 const weak=u=>({...u,hp:1,initiative:1});
-const strong=()=>({...starter(),physical_power:100,initiative:99});
+const strong=()=>({...starter(),physical_power:100,initiative:99,max_hp:1000,hp:1000});
 function run(b){while(b.status==='ACTIVE')b.step();return b.finish();}
 test('group battle initiative, dead skip, last living determines victory; exact forecast',()=>{
   const players=[{...starter(),hp:0},strong(),starter()],enemies=ACTIVE_CREATURES.slice(0,6).map(weak);
@@ -42,4 +42,23 @@ test('victory recruits entire unique group atomically, fills free slots, overflo
   const r=m.finishBattle();assert.equal(r.capturedIds.length,6);assert.equal(r.joined.length,5);assert.equal(e.party.length,6);assert.equal(m.save.creatures.length,7);
   assert.equal(writes,1);assert.ok(e.party.slice(1).every(u=>u.hp===u.max_hp&&u.mp===u.max_mp));
   assert.equal(m.finishBattle(),null);
+});
+
+test('a newly recruited creature acts in the very next encounter without a camp visit',()=>{
+  const m=new ExpeditionManager(freshSave(),()=>{}),e=m.start(123);e.party=[strong()];
+  const positions=[0,1,2,3].map(d=>destination(e.map,e.position,d)).filter(p=>p!==null);
+  const a=ACTIVE_CREATURES.find(u=>u.tier==='D'),b=ACTIVE_CREATURES.find(u=>u.template_id!==a.template_id&&u.tier==='D');
+  e.map.objects=[{pos:positions[0],type:'MONSTER',collected:false,creature:weak(a)}];
+  assert.ok(m.checkEncounter());while(e.battle.status==='ACTIVE')m.battleStep();
+  assert.deepEqual(m.finishBattle().joined,[a.template_id]);
+  assert.equal(e.party.length,2);
+  e.party[0].initiative=0;
+  e.map.objects=[{pos:positions[0],type:'MONSTER',collected:false,creature:weak(b)}];
+  assert.ok(m.checkEncounter());
+  const action=m.battleStep();assert.equal(action.side,'player');assert.equal(action.index,1);assert.equal(action.attacker,a.name);
+});
+test('all living units must be defeated; team recovery is per-survivor and idempotent',()=>{
+  const a=starter(),b=new Battle([{...a,hp:1,initiative:0},{...a,hp:7,initiative:9,physical_power:100}], [{...a,initiative:99,physical_power:100},{...a,hp:1,initiative:0}],123);
+  const first=b.step();assert.equal(first.side,'enemy');assert.equal(b.players[0].hp,0);assert.equal(b.status,'ACTIVE');
+  const r=run(b);assert.equal(r.status,'VICTORY');assert.equal(r.players[0].hp,0);assert.equal(r.players[1].hp,9);assert.equal(r.players[1].mp,a.max_mp);assert.deepEqual(b.finish(),r);
 });
