@@ -1,6 +1,6 @@
 import {SaveManager} from './save-manager.js';
 import {ExpeditionManager} from './expedition-manager.js';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpToNext,victoryXP,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpToNext,victoryXP,sectorScrapReward,sectorScrapMultiplier,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
 import {GAME} from './game-config.js';
 import {selectedParty,selectedPartyIds,ownedCreatures,creatureTemplate,selectParty,ACTIVE_CREATURES} from './creatures.js';
 import {stats,offer,purchase,partyCapacity,CAPACITY_UPGRADE} from './upgrade-manager.js';
@@ -105,7 +105,7 @@ function campaignCamp(){
   const save=manager.save,c=save.campaign,done=c.stage===SECTORS.length;
   $('campaign-title').textContent=done?'Кампания пройдена':(c.stage+1)+' / '+SECTORS.length+' · '+SECTORS[c.stage].name;
   $('campaign-progress').value=c.stage;$('campaign-objective').textContent=done?'Все пять стражей побеждены. Начните новый забег с другим seed или повторите этот.':'Найдите выход E, победите стража и вернитесь в лагерь. При эвакуации добыча и опыт сохраняются, сектор можно повторить.';
-  if(!done){const p=enemyLevelProfile(campaignParty(save),c.stage);$('campaign-objective').textContent='Отряд Lv.'+p.partyLevel+' · Враги Lv.'+levelRange(p)+' · Страж Lv.'+p.bossLevel+(c.stage===0&&save.creatures.length===1?'. Приручите первых союзников: следуйте к бирюзовым монстрам.':'. Найдите выход E и победите стража.');}
+  if(!done){const p=enemyLevelProfile(campaignParty(save),c.stage);$('campaign-objective').textContent='Отряд Lv.'+p.partyLevel+' · Враги Lv.'+levelRange(p)+' · Страж Lv.'+p.bossLevel+' · Scrap до '+sectorScrapReward(c.stage)+' (×'+sectorScrapMultiplier(c.stage).toFixed(2)+')'+(c.stage===0&&save.creatures.length===1?'. Приручите первых союзников: следуйте к бирюзовым монстрам.':'. Найдите выход E и победите стража.');}
   $('campaign-record').textContent='Seed '+c.rootSeed+' · Экспедиции: '+save.completed+' · Время в экспедициях: '+duration(c.elapsed)+(c.best===null?'':' · Рекорд: '+duration(c.best));
   $('launch').textContent=done?'Кампания завершена':'Войти в сектор '+(c.stage+1);
   $('reset-campaign').disabled=sm.blocked;
@@ -299,7 +299,7 @@ function showBattle(){
     if(battle.status==='ACTIVE'){if(!paused)battleTimer=setTimeout(tick,fast?40:rules.battleActionMs);return;}
     battleTick=null;$('battle-gift').disabled=true;$('battle-step').disabled=true;
     $('battle-state').textContent=battle.status;
-    $('battle-summary').textContent=battle.status==='VICTORY'?(classic?'Победа. Новые виды пополнят коллекцию и свободные места отряда.':(manager.exp.encounter.boss?'Страж повержен. ':'Победа. ')+'+'+victoryXP(battle.enemies)+' EXP каждому выжившему.')+' Выжившие восстановят 20% MaxHP и 100% MP.':'Поражение. Экспедиция завершится, собранная добыча сохранится.';
+    $('battle-summary').textContent=battle.status==='VICTORY'?(classic?'Победа. Новые виды пополнят коллекцию и свободные места отряда.':(manager.exp.encounter.boss?'Страж повержен. ':'Победа. ')+'+'+victoryXP(battle.enemies)+' EXP каждому выжившему · +'+sectorScrapReward(manager.exp.campaignStage)+' Scrap.')+' Выжившие восстановят 20% MaxHP и 100% MP.':'Поражение. Экспедиция завершится, собранная добыча сохранится.';
     $('battle-next').hidden=false;
   }
   battleTick=tick;

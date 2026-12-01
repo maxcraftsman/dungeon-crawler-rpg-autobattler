@@ -4,17 +4,20 @@ import {freshSave} from './save-manager.js';
 import {ACTIVE_CREATURES,RARITY_WEIGHTS,creatureTemplate,instantiate,ownedCreatures,selectedPartyIds} from './creatures.js';
 import {rng,int,shuffle,newSeed,weighted} from './random.js';
 import {destination} from './movement.js';
-import {reachable} from './event-placer.js';
+import {reachable,scrapMultiplier} from './event-placer.js';
 import {partyCapacity,normalizeCapacity} from './upgrade-manager.js';
 
 export const SECTORS=Object.freeze([
-  {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],count:1,guards:1,reward:90},
-  {name:'Лес сигнала',boss:'Терновый регент',elements:['Nature','Light'],count:2,guards:2,reward:140},
-  {name:'Кузница эха',boss:'Железный колосс',elements:['Earth','Fire'],count:3,guards:3,reward:200},
-  {name:'Пустошь зеркал',boss:'Владыка отражений',elements:['Light','Darkness'],count:4,guards:4,reward:270},
-  {name:'Нуль-реактор',boss:'Нуль-архонт',elements:['Darkness','Fire'],count:5,guards:5,reward:400}
+  {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],count:1,guards:1},
+  {name:'Лес сигнала',boss:'Терновый регент',elements:['Nature','Light'],count:2,guards:2},
+  {name:'Кузница эха',boss:'Железный колосс',elements:['Earth','Fire'],count:3,guards:3},
+  {name:'Пустошь зеркал',boss:'Владыка отражений',elements:['Light','Darkness'],count:4,guards:4},
+  {name:'Нуль-реактор',boss:'Нуль-архонт',elements:['Darkness','Fire'],count:5,guards:5}
 ]);
-export const CAMPAIGN_RULES=Object.freeze({...GAME,movementMs:85,battleActionMs:160,objectDensity:.10,fuelAmount:[20,40],scrapAmount:[15,35]});
+export const CAMPAIGN_RULES=Object.freeze({...GAME,movementMs:85,battleActionMs:160,objectDensity:.10,fuelAmount:[20,40],scrapAmount:[15,20]});
+export const CAMPAIGN_SCRAP_MAX=20;
+export function sectorScrapMultiplier(stage){return scrapMultiplier(stage+1,CAMPAIGN_RULES);}
+export function sectorScrapReward(stage){return Math.round(CAMPAIGN_SCRAP_MAX*sectorScrapMultiplier(stage));}
 export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:7,minRoomSize:3,maxRoomSize:8});
 export const SUPPLIES=Object.freeze({gifts:{name:'Приманки',cost:65,base:2,max:3},medkits:{name:'Ремкомплекты',cost:80,base:1,max:3},shields:{name:'Защита от ловушек',cost:60,base:1,max:2}});
 export function newCampaign(seed=newSeed(),best=null){
@@ -121,6 +124,10 @@ function trainingEncounters(map,profile,r,levelRng,seen,occupied){
 export function prepareSector(map,stage,profile){
   const spec=SECTORS[stage],r=rng(map.attemptSeed^0xe91721d5),levelRng=rng(map.attemptSeed^0x4ea83e17),seen=reachable(map);
   const objects=map.objects.filter(o=>o.type!=='MONSTER'),occupied=new Set(objects.map(o=>o.pos));
+  // The shared generator starts at floor 1; EP sectors supply their own difficulty.
+  const multiplier=sectorScrapMultiplier(stage),previous=map.rewardMultiplier;
+  for(const o of objects)if(o.type==='SCRAP')o.amount=Math.min(sectorScrapReward(stage),Math.round(o.amount/previous*multiplier));
+  map.rewardMultiplier=multiplier;
   const training=stage===0?trainingEncounters(map,profile,rng(map.attemptSeed^0x3e1172a1),levelRng,seen,occupied):[];
   // Keep the immediate approach clear of unrelated fights and traps.
   for(const o of training){objects.push(o);occupied.add(o.pos);}
@@ -211,7 +218,7 @@ export class CampaignManager extends ExpeditionManager{
       const selectedParty=party.map(u=>u.template_id);
       const next={...this.save,creatures:[...owned],selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp}};
       this.persist(next);this.save=next;
-      e.encounter.collected=true;e.wins++;e.recruited+=capturedIds.length;e.scrap+=boss?SECTORS[e.campaignStage].reward:20+e.campaignStage*8;
+      e.encounter.collected=true;e.wins++;e.recruited+=capturedIds.length;e.scrap+=sectorScrapReward(e.campaignStage);
       if(boss){e.bossCleared=true;e.endReason=e.campaignStage===SECTORS.length-1?'Победа! Нуль-реактор отключён.':'Сектор очищен: '+SECTORS[e.campaignStage].name;}
     }else e.endReason='Поражение в бою — эвакуация';
     e.party=party;e.pendingRecruits=overflow;e.battle=null;e.encounter=null;

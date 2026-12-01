@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpForLevel,xpToNext,victoryXP,EXP_THRESHOLDS,MAX_CAMPAIGN_LEVEL,MAX_CAMPAIGN_XP,migrateCampaignXP,enemyLevelProfile,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpForLevel,xpToNext,victoryXP,EXP_THRESHOLDS,MAX_CAMPAIGN_LEVEL,MAX_CAMPAIGN_XP,migrateCampaignXP,enemyLevelProfile,sectorScrapReward,sectorScrapMultiplier,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
 import {ACTIVE_CREATURES,creatureTemplate,ownedCreatures} from '../src/creatures.js';
 import {SaveManager,validSave} from '../src/save-manager.js';
 import {Battle,forecastBattle} from '../src/battle.js';
@@ -184,4 +184,28 @@ test('legacy EXP migration preserves level and fractional progress, never runs t
  assert.ok(validCampaign(a.campaign,a.creatures));const b=migrateCampaignXP(a);assert.equal(b.campaign.xpVersion,2);assert.equal(b.campaign.xp[id],12);assert.equal(levelFor(b.campaign.xp[id]),2);assert.equal(migrateCampaignXP(b),b);
  const c=newCampaign(42);delete c.campaign.xpVersion;c.campaign.xp[id]=15;
  assert.equal(new CampaignManager(c,()=>{}).save.campaign.xp[id],91);assert.equal(levelFor(91),6);
+});
+
+test('sector scrap rewards use the existing difficulty coefficient and cap each source',()=>{
+  assert.deepEqual(SECTORS.map((_,stage)=>sectorScrapMultiplier(stage)),[1,1.25,1.5,1.75,2]);
+  assert.deepEqual(SECTORS.map((_,stage)=>sectorScrapReward(stage)),[20,25,30,35,40]);
+  let pickups=0;
+  for(let stage=0;stage<SECTORS.length;stage++){
+    for(let seed=1;seed<=20;seed++){
+      const {m}=setup(seed);m.save.campaign.stage=stage;
+      const e=m.start();assert.equal(e.map.rewardMultiplier,sectorScrapMultiplier(stage));
+      for(const o of e.map.objects.filter(o=>o.type==='SCRAP')){
+        pickups++;assert.ok(o.amount>=Math.round(15*sectorScrapMultiplier(stage)));assert.ok(o.amount<=sectorScrapReward(stage));
+      }
+    }
+    for(const boss of [false,true]){
+      const {m}=setup(42);m.save.campaign.stage=stage;const e=m.start();
+      const enemy={...e.map.objects.find(o=>o.boss).creatures[0],hp:1,initiative:0,physical_power:0,magic_base_damage:0};
+      e.encounter={boss,collected:false};e.battle=new Battle(e.party,[enemy],42);
+      assert.equal(resolve(m).status,'VICTORY');
+      if(boss)assert.equal(m.save.lastResult.scrap,sectorScrapReward(stage));
+      else assert.equal(e.scrap,sectorScrapReward(stage));
+    }
+  }
+  assert.ok(pickups>0);
 });
