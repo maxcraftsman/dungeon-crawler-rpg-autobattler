@@ -64,8 +64,8 @@ function interact(){
   if(screen!=='expedition'||busy)return;
   $('message').textContent=manager.interact()?'Дверь открыта.':'Нет обнаруженной двери перед машиной.';render();
 }
-const keys={w:0,arrowup:0,d:1,arrowright:1,s:2,arrowdown:2,a:3,arrowleft:3};
-window.addEventListener('keydown',event=>{if(screen!=='expedition'||event.ctrlKey||event.metaKey||event.altKey)return;const key=event.key.toLowerCase();if(Object.hasOwn(keys,key)){event.preventDefault();move(keys[key]);}else if(key==='e'){event.preventDefault();interact();}});
+const keys={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3};
+window.addEventListener('keydown',event=>{if(screen!=='expedition'||event.ctrlKey||event.metaKey||event.altKey)return;const key=event.code;if(Object.hasOwn(keys,key)){event.preventDefault();move(keys[key]);}else if(key==='KeyE'){event.preventDefault();interact();}});
 document.querySelectorAll('[data-dir]').forEach(btn=>btn.addEventListener('click',()=>move(Number(btn.dataset.dir))));
 $('interact').addEventListener('click',interact);
 if(sm.warning)notice(sm.warning+' Повреждённые данные не перезаписываются автоматически.');
