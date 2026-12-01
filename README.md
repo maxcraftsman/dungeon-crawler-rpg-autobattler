@@ -28,3 +28,6 @@ Existing active catalog: 50 creatures, full 270-template catalog retained. Aquan
 
 ### v0.3.1 — recruitment and forecasts
 Hover over a visible monster for the deterministic forecast from the current party HP/MP (same encounter seed and battle algorithm). Victory recruits a previously unowned template on continuing from the battle result; collection is saved immediately, even before expedition completion. Camp selection persists and starts each expedition at full HP/MP. Collection holds one entry per template (Aquand + 50 active creatures); repeated victories do not create duplicates. Old saves default to Aquand. No XP or multi-unit party yet.
+
+### v0.3.2 — parties
+Camp selection supports 1–6 unique owned templates. New recruits immediately fill free expedition slots at full HP/MP; excess recruits go to the permanent collection. First-floor encounters always contain one creature; subsequent floors have seeded group sizes 1–min(floor,6). All combatants use initiative, first living target in formation, survivor-only recovery. Dead members retain their slots until the next expedition; full party forecasts use the same battle engine. No duplicate owned templates. Camp selection persists, auto-joined recruits do not change the preset.

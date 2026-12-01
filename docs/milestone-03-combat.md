@@ -24,3 +24,10 @@ Sources: project conversation excerpts and existing docs/creature_catalog.md, sc
 - Victory grants the defeated template when the player continues from the result. Persist the collection before committing the victory; failure is retryable.
 - Camp allows selecting an owned creature; selection survives reload and each expedition starts with its full HP/MP.
 - One collection entry per template (no duplicate instances), Aquand always owned. Old v1 saves load with Aquand as default. These duplicate and restoration policies are provisional defaults.
+
+## v0.3.2 — parties (supersedes 1v1 and single selection)
+- Both sides: maximum six units. Floor 1: exactly one opponent per encounter. Provisional seeded group size on later floors: 1–min(floor,6); creature level still 1.
+- Initiative descending for all living participants each round; seeded shuffle of ties, original 1v1 tie rule preserved. Target first living opponent in formation. A side loses when all members reach zero HP.
+- Victory grants all new unique enemy templates in one atomic save. Recruits enter free expedition slots with full HP/MP before any next encounter; overflow stays in collection. Already owned templates are not recruited again. Fallen units remain in their slots until camp; no revival during expedition.
+- Camp allows 1–6 owned templates with saved order. Auto-recruitment does not overwrite camp preset. Legacy single selection migrates into a one-member preset.
+- Forecast and UI reflect whole teams; first-floor maps retain primary creature identities.
