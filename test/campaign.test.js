@@ -10,7 +10,7 @@ import {purchase,partyCapacity,offer} from '../src/upgrade-manager.js';
 function setup(seed=42){let saved;const m=new CampaignManager(newCampaign(seed),s=>{assert.ok(validSave(s));assert.ok(validCampaign(s.campaign,ownedCreatures(s)));saved=structuredClone(s);});return {m,saved:()=>saved};}
 function resolve(m,skip=true){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle){const result=m.finishBattle();if(skip)while(m.exp.pendingRecruits.length)m.resolveRecruit(m.exp.pendingRecruits[0]);return result;}}
 test('EP deterministic starter, isolated and validated save',()=>{
-  const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.deepEqual(a.selectedParty,['aquand']);assert.deepEqual(a.creatures,['aquand']);assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
+  const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.equal(a.selectedParty.length,1);assert.deepEqual(a.creatures,a.selectedParty);assert.equal(creatureTemplate(a.selectedParty[0]).tier,'S');assert.equal(campaignParty(a)[0].max_hp,15);assert.equal(partyCapacity(a),1);assert.ok(validSave(a));assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
   const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
   const sm=new SaveManager(storage,'ep',s=>validCampaign(s.campaign,s.creatures));sm.write(a);assert.deepEqual(sm.load(),a);assert.equal(new SaveManager(storage).load().scrap,0);
 });
@@ -23,10 +23,10 @@ test('sectors always generate a reachable boss, seeded encounters and single foe
   }
 });
 test('fusion consumes donor, retains inherited spell and upgrades persist',()=>{
-  const a=newCampaign(12),core='aquand',donor=ACTIVE_CREATURES[0].template_id;a.creatures.push(donor);a.selectedParty.push(donor);a.scrap=500;a.campaign.xp[core]=xpForLevel(2);
+  const a=newCampaign(12),core=a.selectedParty[0],donor=ACTIVE_CREATURES.find(t=>t.tier==='D').template_id;a.creatures.push(donor,'aquand');a.upgrades.capacity=1;a.selectedParty.push(donor);a.scrap=500;a.campaign.xp[core]=xpForLevel(2);
   const s=fuse(a,core,donor,()=>{});assert.ok(s);assert.ok(!s.creatures.includes(donor));assert.ok(!s.selectedParty.includes(donor));
   const unit=campaignParty(s).find(u=>u.template_id===core);assert.equal(unit.level,2);assert.ok(unit.inheritedSpell);assert.equal(unit.max_hp,creatureTemplate(core).max_hp+9);
-  assert.equal(fuse(a,donor,core,()=>{}),null);assert.equal(buySupply(s,'gifts',()=>{}).campaign.supplies.gifts,1);
+  assert.equal(fuse(a,core,'aquand',()=>{}),null);assert.equal(buySupply(s,'gifts',()=>{}).campaign.supplies.gifts,1);
 });
 test('evacuation and fuel loss do not advance a sector',()=>{
   const {m,saved}=setup();m.start();m.exp.scrap=30;m.retreat();assert.equal(saved().campaign.stage,0);assert.equal(saved().scrap,70);assert.equal(m.complete(),null);
@@ -110,7 +110,8 @@ test('same location seed scales enemies from starting formation and freezes leve
 test('recruit level persists both in active formation and full-party reserve',()=>{
   for(const full of [false,true]){
     const {m}=setup(42);
-    if(full){m.save.upgrades.capacity=3;const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,5).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
+    if(!full)m.save.upgrades.capacity=1;
+    if(full){m.save.upgrades.capacity=5;const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,5).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
     const e=m.start(),template=ACTIVE_CREATURES.find(t=>!m.save.creatures.includes(t.template_id)&&t.tier==='D');
     const enemy={...campaignUnit(template,4),hp:1,initiative:0,physical_power:0,magic_base_damage:0};
     e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],42);
@@ -120,36 +121,37 @@ test('recruit level persists both in active formation and full-party reserve',()
   }
 });
 
-test('solo Aquand recruits first ally through real movement and combat on 100 seeds',()=>{
+test('solo S starter captures two reserve allies through real movement and combat on 100 seeds',()=>{
   for(let seed=1;seed<=100;seed++){
     const {m}=setup(seed),e=m.start();
-    assert.equal(e.party.length,1);assert.equal(e.party[0].template_id,'aquand');assert.equal(e.party[0].hp,10);
+    assert.equal(e.party.length,1);assert.equal(e.party[0].tier,'S');assert.equal(e.party[0].hp,15);assert.equal(e.unitCapacity,1);
     const training=e.map.objects.filter(o=>o.training);
     assert.equal(training.length,2,'training encounters seed '+seed);
     assert.equal(new Set(training.map(o=>o.creature.template_id)).size,2);
     for(const o of training){assert.equal(o.creature.tier,'D');assert.equal(o.creature.element,'Fire');assert.equal(o.creature.level,1);}
-    for(let i=0;i<60&&e.status==='ACTIVE'&&e.party.length<3;i++){
+    for(let i=0;i<60&&e.status==='ACTIVE'&&m.save.creatures.length<3;i++){
       if(e.battle){const result=resolve(m);assert.equal(result.status,'VICTORY','training defeat seed '+seed);continue;}
       if(e.medkits&&e.party.some(u=>u.hp<u.max_hp*.6))m.repair();
       const target=m.trainingTarget();assert.ok(target,'missing training target seed '+seed);
       const h=routeHint(e.map,e.position,target.pos);assert.ok(h&&h.direction!==null,'unreachable training seed '+seed);m.move(h.direction);
     }
-    assert.equal(e.party.length,3,'recruitment seed '+seed);assert.equal(m.save.creatures.length,3);
+    assert.equal(e.party.length,1,'capacity seed '+seed);assert.equal(m.save.creatures.length,3);
   }
 });
 
 test('vehicle capacity upgrades and legacy migration keep valid selected parties',()=>{
- const a=newCampaign(42);assert.equal(partyCapacity(a),3);a.scrap=1000;
- let s=a;for(const [slots,cost] of [[4,80],[5,150],[6,230]]){assert.equal(offer(s,'capacity').cost,cost);s=purchase(s,'capacity',()=>{});assert.equal(partyCapacity(s),slots);assert.ok(validSave(s));}
+ const a=newCampaign(42);assert.equal(partyCapacity(a),1);a.scrap=1000;
+ let s=a;for(const [slots,cost] of [[2,50],[3,70],[4,80],[5,150],[6,230]]){assert.equal(offer(s,'capacity').cost,cost);s=purchase(s,'capacity',()=>{});assert.equal(partyCapacity(s),slots);assert.ok(validSave(s));}
  assert.equal(purchase(s,'capacity',()=>{}),null);
  const extra=ACTIVE_CREATURES.slice(0,5).map(u=>u.template_id);a.creatures.push(...extra);a.selectedParty.push(...extra);
- assert.equal(validSave(a),false);delete a.upgrades.capacity;assert.ok(validSave(a));assert.equal(partyCapacity(a),6);
+ assert.equal(validSave(a),false);delete a.upgrades.capacity;delete a.upgrades.capacityVersion;assert.ok(validSave(a));assert.equal(partyCapacity(a),6);
  const storage={getItem:()=>JSON.stringify(a),setItem:()=>{}};
- assert.equal(new SaveManager(storage,'ep').load().upgrades.capacity,3);
+ assert.equal(new SaveManager(storage,'ep').load().upgrades.capacity,5);
+ const legacy=newCampaign(42);delete legacy.upgrades.capacityVersion;legacy.upgrades.capacity=0;assert.equal(partyCapacity(legacy),3);assert.equal(partyCapacity(new CampaignManager(legacy,()=>{}).save),3);
 });
 test('full vehicle queues new recruits, blocks travel, supports replace and skip without losing collection',()=>{
  const {m,saved}=setup();const extra=ACTIVE_CREATURES.filter(u=>u.tier==='D').slice(0,2).map(u=>u.template_id);
- m.save.creatures.push(...extra);m.save.selectedParty.push(...extra);
+ m.save.creatures.push(...extra);m.save.selectedParty.push(...extra);m.save.upgrades.capacity=2;
  const e=m.start();assert.equal(e.unitCapacity,3);
  const enemies=ACTIVE_CREATURES.filter(u=>u.tier==='D'&&!m.save.creatures.includes(u.template_id)).slice(0,2).map(t=>({...campaignUnit(t,2),hp:1,initiative:0,physical_power:0,magic_base_damage:0}));
  e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,enemies,42);
@@ -168,18 +170,18 @@ test('EXP table exact thresholds and every level boundary through 31',()=>{
 });
 test('victory grants 3 EXP per defeated level to each survivor, not reserves, fallen or new recruits',()=>{
  const {m}=setup(),extra=ACTIVE_CREATURES.filter(t=>t.tier==='D').slice(0,3).map(t=>t.template_id);
- m.save.creatures.push(...extra);m.save.selectedParty.push(...extra.slice(0,2));m.save.campaign.xp.aquand=3;
+ m.save.creatures.push(...extra);m.save.selectedParty.push(...extra.slice(0,2));m.save.upgrades.capacity=2;const core=m.save.selectedParty[0];m.save.campaign.xp[core]=3;
  const e=m.start();e.party[2].hp=0;
  const enemies=ACTIVE_CREATURES.filter(t=>t.tier==='D'&&!m.save.creatures.includes(t.template_id)).slice(0,2).map((t,i)=>({...campaignUnit(t,i+1),hp:1,initiative:0,physical_power:0,magic_base_damage:0}));
  e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,enemies,42);
  const result=resolve(m);assert.equal(result.status,'VICTORY');assert.equal(result.earnedXP,9);
- assert.equal(m.save.campaign.xp.aquand,12);assert.equal(m.save.campaign.xp[extra[0]],9);assert.equal(m.save.campaign.xp[extra[1]],undefined);assert.equal(m.save.campaign.xp[extra[2]],undefined);
+ assert.equal(m.save.campaign.xp[core],12);assert.equal(m.save.campaign.xp[extra[0]],9);assert.equal(m.save.campaign.xp[extra[1]],undefined);assert.equal(m.save.campaign.xp[extra[2]],undefined);
  assert.equal(m.save.campaign.xp[enemies[0].template_id],0);assert.equal(m.save.campaign.xp[enemies[1].template_id],6);
  assert.equal(result.levelUps.length,2);assert.equal(result.levelUps[0].to,2);
 });
 test('legacy EXP migration preserves level and fractional progress, never runs twice',()=>{
- const a=newCampaign(42);delete a.campaign.xpVersion;a.campaign.xp.aquand=5;
- assert.ok(validCampaign(a.campaign,a.creatures));const b=migrateCampaignXP(a);assert.equal(b.campaign.xpVersion,2);assert.equal(b.campaign.xp.aquand,12);assert.equal(levelFor(b.campaign.xp.aquand),2);assert.equal(migrateCampaignXP(b),b);
- const c=newCampaign(42);delete c.campaign.xpVersion;c.campaign.xp.aquand=15;
- assert.equal(new CampaignManager(c,()=>{}).save.campaign.xp.aquand,91);assert.equal(levelFor(91),6);
+ const a=newCampaign(42);delete a.campaign.xpVersion;const id=a.selectedParty[0];a.campaign.xp[id]=5;
+ assert.ok(validCampaign(a.campaign,a.creatures));const b=migrateCampaignXP(a);assert.equal(b.campaign.xpVersion,2);assert.equal(b.campaign.xp[id],12);assert.equal(levelFor(b.campaign.xp[id]),2);assert.equal(migrateCampaignXP(b),b);
+ const c=newCampaign(42);delete c.campaign.xpVersion;c.campaign.xp[id]=15;
+ assert.equal(new CampaignManager(c,()=>{}).save.campaign.xp[id],91);assert.equal(levelFor(91),6);
 });

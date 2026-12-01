@@ -5,7 +5,7 @@ import {ACTIVE_CREATURES,RARITY_WEIGHTS,creatureTemplate,instantiate,ownedCreatu
 import {rng,int,shuffle,newSeed,weighted} from './random.js';
 import {destination} from './movement.js';
 import {reachable} from './event-placer.js';
-import {partyCapacity,capacityRank} from './upgrade-manager.js';
+import {partyCapacity,normalizeCapacity} from './upgrade-manager.js';
 
 export const SECTORS=Object.freeze([
   {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],count:1,guards:1,reward:90},
@@ -19,9 +19,11 @@ export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:
 export const SUPPLIES=Object.freeze({gifts:{name:'Приманки',cost:65,base:2,max:3},medkits:{name:'Ремкомплекты',cost:80,base:1,max:3},shields:{name:'Защита от ловушек',cost:60,base:1,max:2}});
 export function newCampaign(seed=newSeed(),best=null){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
-  const ids=['aquand'];
+  const starter=ACTIVE_CREATURES.find(t=>t.tier==='S');
+  if(!starter)throw Error('Missing S-tier campaign starter');
+  const ids=[starter.template_id];
   const fresh=freshSave();
-  return {...fresh,upgrades:{...fresh.upgrades,capacity:0},scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xpVersion:2,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
+  return {...fresh,upgrades:{...fresh.upgrades,capacity:0,capacityVersion:2},scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xpVersion:2,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
 }
 export function validCampaign(c,ids){
   const n=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -146,7 +148,7 @@ export function routeHint(map,start,target=map.exit){
   }return null;
 }
 export class CampaignManager extends ExpeditionManager{
-  constructor(save,persist){super(migrateCampaignXP({...save,upgrades:{...save.upgrades,capacity:capacityRank(save)}}),persist,CAMPAIGN_RULES);}
+  constructor(save,persist){super(migrateCampaignXP(normalizeCapacity(save)),persist,CAMPAIGN_RULES);}
   start(_ignored,config=CAMPAIGN_MAP){
     const c=this.save.campaign;if(c.stage>=SECTORS.length)throw Error('Кампания завершена. Начните новый забег.');
     const party=campaignParty(this.save),capacity=partyCapacity(this.save);if(party.length>capacity)throw Error('Отряд превышает вместимость машины.');
@@ -157,7 +159,7 @@ export class CampaignManager extends ExpeditionManager{
     prepareSector(e.map,c.stage,profile);this.checkEncounter();return e;
   }
   trainingTarget(){
-    const e=this.exp;if(!e||e.campaignStage!==0||e.party.length>=Math.min(3,e.unitCapacity))return null;
+    const e=this.exp;if(!e||e.campaignStage!==0||ownedCreatures(this.save).length>=3)return null;
     return e.map.objects.find(o=>o.training&&!o.collected&&!ownedCreatures(this.save).includes(o.creature.template_id))??null;
   }
   checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined||e.pendingRecruits.length)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}

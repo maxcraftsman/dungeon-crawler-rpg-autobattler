@@ -1,7 +1,8 @@
 import {GAME} from './game-config.js';
-export const CAPACITY_UPGRADE=Object.freeze({label:'Отсек существ',values:Object.freeze([3,4,5,6]),costs:Object.freeze([80,150,230])});
+export const CAPACITY_UPGRADE=Object.freeze({label:'Отсек существ',values:Object.freeze([1,2,3,4,5,6]),costs:Object.freeze([50,70,80,150,230])});
 // Legacy EP saves retain enough slots for their already selected formation.
-export function capacityRank(save){return save.upgrades.capacity??Math.max(0,(save.selectedParty?.length??1)-3);}
+export function capacityRank(save){return save.upgrades.capacityVersion===2?save.upgrades.capacity:(save.upgrades.capacity??Math.max(0,(save.selectedParty?.length??1)-3))+2;}
+export function normalizeCapacity(save){return save.campaign?{...save,upgrades:{...save.upgrades,capacity:capacityRank(save),capacityVersion:2}}:save;}
 export function partyCapacity(save){return save.campaign?CAPACITY_UPGRADE.values[capacityRank(save)]:6;}
 export function stats(save) {
   return {fuelCapacity:GAME.upgrades.fuel.values[save.upgrades.fuel],visionRadius:GAME.upgrades.vision.values[save.upgrades.vision],unitCapacity:save.campaign?partyCapacity(save):null};

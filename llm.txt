@@ -1,5 +1,5 @@
 # EP branch — current campaign entry points
-Default / runs src/game.js in EP mode. /?classic=1 preserves the original endless sandbox. See docs/ep-campaign.md for current mechanics, src/campaign.js for campaign state, map preparation, growth, supplies, fusion and cumulative EXP thresholds (1–31, 3 EXP × defeated enemy level per survivor), test/campaign.test.js for deterministic and end-to-end simulation tests. The campaign uses a separate digital-ruins.ep.v1 localStorage key. The legacy architecture below describes the classic mode, not the EP finite campaign.
+Default / runs src/game.js in EP mode. /?classic=1 preserves the original endless sandbox. See docs/ep-campaign.md for current mechanics, src/campaign.js for campaign state, map preparation, growth, supplies, fusion and cumulative EXP thresholds (1–31, 3 EXP × defeated enemy level per survivor), test/campaign.test.js for deterministic and end-to-end simulation tests. The campaign starts with exactly one S-tier Cryocore and one vehicle slot (upgradeable to six); capacityVersion 2 preserves old 3–6 slot EP saves. The campaign uses a separate digital-ruins.ep.v1 localStorage key. The legacy architecture below describes the classic mode, not the EP finite campaign.
 
 # Digital Ruins — AI agent repository index
 

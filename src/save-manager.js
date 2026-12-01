@@ -1,5 +1,5 @@
 import {creatureTemplate} from './creatures.js';
-import {partyCapacity,capacityRank} from './upgrade-manager.js';
+import {partyCapacity,normalizeCapacity} from './upgrade-manager.js';
 export const SAVE_KEY = 'digital-ruins.save.v1';
 export function freshSave() {
   return {version:1,scrap:0,artifacts:[],upgrades:{fuel:0,vision:0},completed:0,lastResult:null,creatures:['aquand'],selectedCreature:'aquand'};
@@ -9,10 +9,11 @@ export function validSave(s) {
     Array.isArray(s.artifacts) && s.artifacts.every(a=>typeof a?.id==='string' && typeof a.name==='string' && typeof a.description==='string' && typeof a.rarity==='string') &&
     new Set(s.artifacts.map(a=>a.id)).size===s.artifacts.length &&
     ['fuel','vision'].every(k=>Number.isInteger(s.upgrades?.[k])&&s.upgrades[k]>=0&&s.upgrades[k]<=4) &&
-    (s.upgrades.capacity===undefined||(Number.isInteger(s.upgrades.capacity)&&s.upgrades.capacity>=0&&s.upgrades.capacity<=3)) &&
+    (s.upgrades.capacityVersion===undefined||s.upgrades.capacityVersion===2) &&
+    (s.upgrades.capacityVersion===2?(Number.isInteger(s.upgrades.capacity)&&s.upgrades.capacity>=0&&s.upgrades.capacity<=5):(s.upgrades.capacity===undefined||(Number.isInteger(s.upgrades.capacity)&&s.upgrades.capacity>=0&&s.upgrades.capacity<=3))) &&
     Number.isSafeInteger(s.completed)&&s.completed>=0 &&
     ((s.creatures===undefined&&s.selectedCreature===undefined)||
-      (Array.isArray(s.creatures)&&s.creatures.includes('aquand')&&new Set(s.creatures).size===s.creatures.length&&
+      (Array.isArray(s.creatures)&&s.creatures.length>0&&(s.campaign||s.creatures.includes('aquand'))&&new Set(s.creatures).size===s.creatures.length&&
        s.creatures.every(id=>typeof id==='string'&&creatureTemplate(id))&&s.creatures.includes(s.selectedCreature))) &&
     (s.selectedParty===undefined||(Array.isArray(s.selectedParty)&&s.selectedParty.length>=1&&s.selectedParty.length<=partyCapacity(s)&&new Set(s.selectedParty).size===s.selectedParty.length&&s.selectedParty.every(id=>s.creatures?.includes(id))&&s.selectedParty[0]===s.selectedCreature)) &&
     (s.lastResult===null || (typeof s.lastResult==='object' && s.lastResult.id===s.completed));
@@ -25,7 +26,7 @@ export class SaveManager {
       if(raw===null)return freshSave();
       const saved=JSON.parse(raw);
       if(!validSave(saved)||!this.extraValid(saved))throw Error('Invalid save format');
-      return {...saved,upgrades:saved.campaign?{...saved.upgrades,capacity:capacityRank(saved)}:saved.upgrades,creatures:saved.creatures??['aquand'],selectedCreature:saved.selectedCreature??'aquand',selectedParty:saved.selectedParty??[saved.selectedCreature??'aquand']};
+      return {...normalizeCapacity(saved),creatures:saved.creatures??['aquand'],selectedCreature:saved.selectedCreature??'aquand',selectedParty:saved.selectedParty??[saved.selectedCreature??'aquand']};
     } catch(e) {
       this.warning='Сохранение недоступно или повреждено: '+e.message;
       this.blocked=true;
