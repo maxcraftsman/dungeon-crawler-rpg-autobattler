@@ -1,6 +1,6 @@
 # Digital Ruins — Milestone 01
 
-HTML5 Canvas + native JavaScript ES modules, no dependencies. Start with `python3 -m http.server 8000`, then open http://localhost:8000. Run `npm test` with Node.js 22.
+HTML5 Canvas + native JavaScript ES modules, no dependencies. Run `npm start` with Node.js 22, then open http://127.0.0.1:8000. No Python or npm install required. Stop with Ctrl+C. Run `npm test` to verify generation.
 
 ## Architecture
 - config / random: configuration and seeded PRNG
