@@ -3,7 +3,7 @@
 Browser-based top-down expedition game. HTML5 Canvas, native ES modules, zero dependencies. Use Node.js 22: `npm start` → http://127.0.0.1:8000. `npm test` runs all automated tests. No npm install required. GitHub Pages: enable deployment from main root.
 
 ## Game
-Camp → start expedition → explore with WASD/arrows → collect fuel, scrap and artifacts → automatic return at zero fuel → results → upgrades. E opens a discovered door; monsters are inert. Stepping on the green E exit automatically advances to the next procedurally generated floor, without a floor count limit. Fuel, scrap, artifacts and statistics carry over; zero fuel takes precedence over transition. No manual extraction. Lab remains available at /lab.html.
+Camp → start expedition → explore with WASD/arrows → collect fuel, scrap and artifacts → automatic return at zero fuel → results → upgrades. E opens a discovered door; adjacent monsters start a deterministic automatic duel. Stepping on the green E exit automatically advances to the next procedurally generated floor, without a floor count limit. Fuel, scrap, artifacts and statistics carry over; zero fuel takes precedence over transition. No manual extraction. Lab remains available at /lab.html.
 
 ## Architecture
 - generator / maze / rooms / validator: existing geometry engine
@@ -15,10 +15,13 @@ Camp → start expedition → explore with WASD/arrows → collect fuel, scrap a
 ## Implementation decisions and limits
 - 40×40, one- or two-tile corridors (one by default), unlimited floors; width selectable in Dungeon Lab. Additional maze profiles are pending.
 - Fuel is full at expedition start; movement costs one, then pickup resolves, then depletion is checked. Fuel pickups add their full quantity without a cap, including above nominal fuel capacity. Overflow carries between floors; capacity determines starting fuel only. Fuel found counts raw quantity, no camp fuel storage.
-- Secret rooms require one entrance; adjacent approach discovers door, E opens it. No combat or trap effects. Optional BOSS rooms can be configured through bossFloors; REST weights favor longer routes. Bosses have no combat behavior.
+- Secret rooms require one entrance; adjacent approach discovers door, E opens it. No trap effects. Optional BOSS rooms can be configured through bossFloors; REST weights favor longer routes. Boss rooms have no special boss mechanics.
 - Objects only in non-start rooms, never corridors; entering a room reveals its entire interior and the camera fits it. Scrap multiplier = 1 + 0.25 × (floor − 1), rounded per pickup; fuel and artifacts unchanged. Object density 7.5% of eligible room tiles, fuel 10–30, scrap 5–25, six example artifacts, L4 upgrade costs 800/1200: provisional balance.
 - Save v1 stores permanent data and last results only. Active expeditions are not resumable after reload. Storage errors retain pending rewards in memory; corrupt saves are not overwritten. Multi-tab concurrency is not supported.
 - Debug lab continues to display geometry only.
 
 ## QA
 Run `npm test` for deterministic and lifecycle regression tests. Run `npm run test:browser` with Chromium or Chrome installed (`CHROME_BIN` can override the executable). See `docs/milestone-02.md` for the acceptance checklist and superseding rules.
+
+## Milestone 03 — first combat integration
+Existing active catalog: 50 creatures, full 270-template catalog retained. Aquand starts at HP 10, MP 10, initiative 6. Cardinal adjacency through an open path starts a 1v1 autobattle; movement pauses. Survivors recover ceil(20% max HP) and all MP. See `docs/milestone-03-combat.md` for confirmed formulas and provisional rules. Existing save format unchanged.

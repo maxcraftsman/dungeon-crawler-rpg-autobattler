@@ -1,0 +1,20 @@
+# Milestone 03 — Combat foundation
+
+Sources: project conversation excerpts and existing docs/creature_catalog.md, scripts/creature_generator.py and JSON data. Full neighboring conversation history was not available. The integration uses the existing 50 active creatures and keeps all 270 catalog templates unchanged.
+
+## Implemented
+- Trigger: cardinal adjacent walkable cell with a living monster; closed doors prevent the encounter. Movement is blocked during battle.
+- Physical: Damage + PhysicalBaseDamage + ItemBonus; magic: ceil((Level / 2 × BaseDamage + ItemBonus) × ElementMultiplier). Elements and 2 / 0.5 / 1 multipliers from generator.
+- Initiative descending each round; seeded tie-breaking. Dead units do not act.
+- Survivor HP recovery: ceil(MaxHP × 0.2), capped at MaxHP. MP = MaxMP. No resurrection.
+- Rarity weights D/C/B/A/S = 60/25/10/4/1; hidden Value stays out of UI.
+- Monster generation uses independent seeded random per tile, so existing loot distribution remains deterministic.
+- Aquand's approved stats from catalog: level 1, BABY, Dragon/Water, HP 10, MP 10, initiative 6.
+
+## Provisional, not claimed approved
+- Aquand's missing damage and spell: D-like dragon, Damage 2, physical base 1, Water Pulse (base 6, MP cost 6).
+- 1v1 only; both sides automatically choose the available spell only when expected damage strictly exceeds physical damage; otherwise use physical. Ties in initiative resolve per round via seeded RNG.
+- Both combatants start at level 1 in this milestone; no XP, evolution, recruitment, capture, items, or multi-unit party yet.
+- Defeat ends the expedition, with all previously collected resources saved and no extra penalty. Aquand is restored for a new expedition, not revived during a battle.
+- No extra combat fuel cost or battle reward; existing scrap and artifacts remain the expedition rewards. Victory removes the encountered monster. Adjacent monsters can trigger consecutive duels.
+- Fuel depletion on movement takes precedence; no battle if expedition has ended.

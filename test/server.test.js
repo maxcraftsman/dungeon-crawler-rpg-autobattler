@@ -15,7 +15,7 @@ test('HTTP server serves camp, lab and modules, blocks private files',async t=>{
     child.stdout.on('data',data=>{if(data.toString().includes('Digital Ruins:')){clearTimeout(timer);resolve();}});
   });
   const base='http://127.0.0.1:'+port;
-  for(const [path,type] of [['/','text/html'],['/lab.html','text/html'],['/game.css','text/css'],['/src/game.js','text/javascript']]){
+  for(const [path,type] of [['/','text/html'],['/lab.html','text/html'],['/game.css','text/css'],['/src/game.js','text/javascript'],['/src/data/creatures_level_1.json','application/json'],['/src/data/creature_catalog.json','application/json']]){
     const response=await fetch(base+path);assert.equal(response.status,200);assert.ok(response.headers.get('content-type').startsWith(type));
   }
   assert.equal((await fetch(base+'/package.json')).status,404);
