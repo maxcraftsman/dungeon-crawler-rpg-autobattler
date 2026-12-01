@@ -20,7 +20,7 @@ export function newCampaign(seed=newSeed(),best=null){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
   const r=rng(seed),pool=shuffle(ACTIVE_CREATURES.filter(u=>['D','C'].includes(u.tier)),r);
   const ids=['aquand',pool[0].template_id,pool[1].template_id];
-  return {...freshSave(),scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:ids,campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
+  return {...freshSave(),scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
 }
 export function validCampaign(c,ids){
   const n=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;

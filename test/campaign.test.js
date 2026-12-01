@@ -5,6 +5,7 @@ import {ACTIVE_CREATURES,creatureTemplate,ownedCreatures} from '../src/creatures
 import {SaveManager,validSave} from '../src/save-manager.js';
 import {Battle,forecastBattle} from '../src/battle.js';
 import {destination} from '../src/movement.js';
+import {purchase} from '../src/upgrade-manager.js';
 
 function setup(seed=42){let saved;const m=new CampaignManager(newCampaign(seed),s=>{assert.ok(validSave(s));assert.ok(validCampaign(s.campaign,ownedCreatures(s)));saved=structuredClone(s);});return {m,saved:()=>saved};}
 function resolve(m){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle)return m.finishBattle();}
@@ -50,12 +51,20 @@ test('real campaign bots navigate seeded maps, fight unmodified bosses and can w
   const {m}=setup(seed);
   for(let attempt=0;attempt<30&&m.save.campaign.stage<SECTORS.length;attempt++){
     // The bot chooses the strongest owned creatures, no teleportation or stat changes.
+    // Spend earned scrap on the same upgrades available to a human player.
+    for(const key of ['medkits','gifts','shields']){const next=buySupply(m.save,key,m.persist);if(next)m.save=next;}
+    for(const key of ['fuel','vision']){const next=purchase(m.save,key,m.persist);if(next)m.save=next;}
     const save=m.save,ids=[...save.creatures].sort((a,b)=>{
       const strength=id=>{const u=campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]);return u.max_hp+u.physical_power*2+u.magic_base_damage*u.level+u.initiative;};return strength(b)-strength(a);
     }).slice(0,6);m.save={...save,selectedParty:ids,selectedCreature:ids[0]};
+    for(const core of ids){
+      if(m.save.creatures.length<=6)break;
+      const donor=m.save.creatures.find(id=>id!=='aquand'&&!ids.includes(id));
+      if(donor){const next=fuse(m.save,core,donor,m.persist);if(next)m.save=next;}
+    }
     const e=m.start();
     for(let i=0;i<500&&e.status==='ACTIVE';i++){
-      if(e.battle){if(e.gifts>0&&!e.encounter.boss)m.gift();resolve(m);continue;}
+      if(e.battle){if(e.gifts>0&&!e.encounter.boss)m.gift();if(e.encounter.boss)e.battle.policy='focus';resolve(m);continue;}
       if(e.medkits&&e.party.some(u=>u.hp===0||u.hp<u.max_hp*.5))m.repair();
       const others=e.map.objects.filter(o=>o.type==='MONSTER'&&!o.boss&&!o.collected).map(o=>({o,h:routeHint(e.map,e.position,o.pos)})).filter(x=>x.h).sort((a,b)=>a.h.steps-b.h.steps);
       const target=e.wins<3&&others[0]&&e.fuel>65?others[0].o.pos:e.map.exit;
@@ -100,7 +109,7 @@ test('same location seed scales enemies from starting formation and freezes leve
 test('recruit level persists both in active formation and full-party reserve',()=>{
   for(const full of [false,true]){
     const {m}=setup(42);
-    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,3).map(u=>u.template_id);m.save.creatures.push(...extra);m.save.selectedParty.push(...extra);}
+    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,3).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
     const e=m.start(),template=ACTIVE_CREATURES.find(t=>!m.save.creatures.includes(t.template_id)&&t.tier==='D');
     const enemy={...campaignUnit(template,4),hp:1,initiative:0,physical_power:0,magic_base_damage:0};
     e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],42);

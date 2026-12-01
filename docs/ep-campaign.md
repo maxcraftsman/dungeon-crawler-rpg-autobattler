@@ -23,3 +23,5 @@ The game uses a single viewport without document scrolling. Camp workshop, suppl
 
 ## Adaptive enemy levels
 Before every expedition, the rounded arithmetic mean of the selected party's creature levels is captured as L (1–6). Reserve creatures do not affect difficulty. Ordinary enemies are generated at seeded levels in [max(1,L−2), max(1,L−1)]; guardian escorts are max(1,L−1), guardian leader is L (final guardian L+1, capped at 6). No fixed sector-level baseline remains. Sector enemy counts, rarity weights, themes and boss stat bonuses are unchanged. The profile is frozen until the expedition ends: XP, recruitment and casualties never rescale existing enemies. Retrying or entering a new sector computes a fresh profile. New recruits retain their generated level in both active slots and reserve. Camp shows the next expedition's predicted levels; exploration HUD and hover forecast show generated levels. Classic sandbox is unchanged.
+
+Adaptive campaign playtests use earned scrap for supply and vehicle upgrades, fusion from reserve creatures, and focus tactics on guardians, just as a player can.
