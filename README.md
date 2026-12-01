@@ -14,7 +14,7 @@ Camp → start expedition → explore with WASD/arrows → collect fuel, scrap a
 
 ## Implementation decisions and limits
 - 40×40, one-tile corridors, unlimited floors; additional maze profiles and variable corridor width are pending.
-- Fuel is full at expedition start; movement costs one, then pickup resolves, then depletion is checked. Fuel found counts raw quantity, no camp fuel storage.
+- Fuel is full at expedition start; movement costs one, then pickup resolves, then depletion is checked. Fuel pickups add their full quantity without a cap, including above nominal fuel capacity. Overflow carries between floors; capacity determines starting fuel only. Fuel found counts raw quantity, no camp fuel storage.
 - Secret rooms require one entrance; adjacent approach discovers door, E opens it. No combat or trap effects. Boss not configured.
 - Objects only in non-start rooms, never corridors; entering a room reveals its entire interior and the camera fits it. Scrap multiplier = 1 + 0.25 × (floor − 1), rounded per pickup; fuel and artifacts unchanged. Object density 7.5% of eligible room tiles, fuel 10–30, scrap 5–25, six example artifacts, L4 upgrade costs 800/1200: provisional balance.
 - Save v1 stores permanent data and last results only. Active expeditions are not resumable after reload. Storage errors retain pending rewards in memory; corrupt saves are not overwritten. Multi-tab concurrency is not supported.

@@ -21,11 +21,11 @@ test('closed doors block movement and sight, opening costs no fuel',()=>{
   const from=e.position;assert.equal(m.move(dir),false);assert.equal(e.position,from);assert.equal(e.fuel,200);
   assert.ok(m.interact());assert.equal(e.fuel,200);assert.ok(m.move(dir));assert.equal(e.fuel,199);
 });
-test('fuel capped, pickups collected once, monsters inert and artifacts deduplicated',()=>{
+test('fuel overflow, pickups collected once, monsters inert and artifacts deduplicated',()=>{
   const {m,e,dir,p}=expedition();const artifact={id:'a',name:'A',description:'D',rarity:'rare'};
   e.map.objects=[{pos:p,type:'FUEL',amount:30,collected:false},{pos:p,type:'SCRAP',amount:10,collected:false},{pos:p,type:'ARTIFACT',artifact,collected:false},{pos:p,type:'MONSTER',collected:false}];
-  assert.ok(m.move(dir));assert.equal(e.fuel,200);assert.equal(e.scrap,10);assert.equal(e.artifacts.length,1);assert.equal(e.map.objects[3].collected,false);
-  assert.ok(m.move((dir+2)%4));assert.ok(m.move(dir));assert.equal(e.scrap,10);assert.equal(e.fuelFound,30);
+  assert.ok(m.move(dir));assert.equal(e.fuel,229);assert.equal(e.scrap,10);assert.equal(e.artifacts.length,1);assert.equal(e.map.objects[3].collected,false);
+  assert.ok(m.move((dir+2)%4));assert.ok(m.move(dir));assert.equal(e.scrap,10);assert.equal(e.fuelFound,30);assert.equal(e.fuel,227);
   e.fuel=1;assert.ok(m.move((dir+2)%4));assert.equal(m.save.artifacts.length,1);assert.equal(m.save.artifacts[0].id,'a');
 });
 function enterExit(m){
@@ -71,4 +71,12 @@ test('room fully visible on entry, explored on departure, camera fits room',()=>
     const c=cameraOrigin(map,p);assert.ok(c.x<=r.x&&c.y<=r.y&&c.x+16>=r.x+r.w&&c.y+16>=r.y+r.h);
   }
   reveal(map,fog,3*24+1,1);assert.equal(fog[13*24+13],EXPLORED);
+});
+
+test('fuel pickups can exceed capacity repeatedly and overflow carries to next floor',()=>{
+  const {m,e,dir,p}=expedition();e.fuel=191;
+  e.map.objects=[{pos:p,type:'FUEL',amount:30,collected:false},{pos:e.position,type:'FUEL',amount:30,collected:false}];
+  assert.ok(m.move(dir));assert.equal(e.fuel,220);assert.equal(e.fuelCapacity,200);
+  assert.ok(m.move((dir+2)%4));assert.equal(e.fuel,249);
+  enterExit(m);assert.equal(e.fuel,248);assert.equal(e.fuelCapacity,200);assert.equal(e.floor,2);
 });

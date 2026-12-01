@@ -32,7 +32,11 @@ function camp(){
   if(!save.artifacts.length)$('collection').textContent='Пока нет найденных артефактов.';
 }
 function hud(){
-  const e=manager.exp;$('fuel-number').textContent=e.fuel+' / '+e.fuelCapacity;$('fuel-bar').max=e.fuelCapacity;$('fuel-bar').value=e.fuel;
+  const e=manager.exp;$('fuel-number').textContent=e.fuel+' / '+e.fuelCapacity;$('fuel-bar').max=e.fuelCapacity;$('fuel-bar').value=Math.min(e.fuel,e.fuelCapacity);
+  const overflow=e.fuel>e.fuelCapacity;
+  $('fuel-number').classList.toggle('overflow',overflow);
+  $('fuel-bar').classList.toggle('overflow',overflow);
+  $('fuel-bar').setAttribute('aria-valuetext',e.fuel+' / '+e.fuelCapacity+(overflow?' (+'+(e.fuel-e.fuelCapacity)+' сверх номинала)':''));
   $('exp-info').textContent='SEED '+e.map.seed+' · FLOOR '+e.floor+' · '+e.map.width+' × '+e.map.height;
   rows('loot',[['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
   $('retry-save').hidden=e.fuel>0||e.status!=='ACTIVE';
