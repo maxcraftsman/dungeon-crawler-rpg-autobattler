@@ -100,6 +100,75 @@ try{
   await evaluate("document.querySelector('#battle-next').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden || !document.querySelector('#results').hidden || !document.querySelector('#battle').hidden"),'post battle');
   assert.equal(await evaluate("document.querySelector('#notice').hidden"),true);
+  // Find a short real route to a winning encounter with a visible preview before adjacency.
+  const scenario=await evaluate(`(async()=>{
+    const {ExpeditionManager}=await import('/src/expedition-manager.js');
+    const {freshSave}=await import('/src/save-manager.js');
+    const {destination}=await import('/src/movement.js');
+    const {cameraOrigin,TILE}=await import('/src/game-renderer.js');
+    const keys=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
+    let best=null;
+    for(let seed=1;seed<=60;seed++){
+      const m=new ExpeditionManager(freshSave(),()=>{}),e=m.start(seed);
+      const q=[e.position],prev=new Map([[e.position,null]]);
+      for(let i=0;i<q.length;i++){
+        const p=q[i],neighbors=keys.map((_,d)=>destination(e.map,p,d));
+        if(neighbors.some(n=>e.map.objects.some(o=>o.type==='MONSTER'&&o.pos===n))){
+          const dirs=[];for(let p2=p;prev.get(p2);p2=prev.get(p2).p)dirs.unshift(prev.get(p2).d);
+          if(dirs.length>30||best&&dirs.length>=best.dirs.length)break;
+          let preview=null;
+          for(let index=0;index<dirs.length;index++){
+            const origin=cameraOrigin(e.map,e.position);
+            for(const monster of e.map.objects.filter(o=>o.type==='MONSTER'&&e.fog[o.pos]===2)){
+              const forecast=m.forecast(monster);
+              if(forecast?.prediction?.status!=='VICTORY')continue;
+              const x=(monster.pos%e.map.width-origin.x+.5)*TILE,y=(Math.floor(monster.pos/e.map.width)-origin.y+.5)*TILE;
+              if(x>0&&y>0&&x<768&&y<768)preview={index,x,y,id:monster.creature.template_id};
+            }
+            m.move(dirs[index]);
+            if(e.battle)break;
+          }
+          if(e.battle&&preview?.id===e.battle.enemy.template_id){
+            while(e.battle.status==='ACTIVE')m.battleStep();
+            if(e.battle.status==='VICTORY')best={seed,dirs:dirs.map(d=>keys[d]),preview,id:e.battle.enemy.template_id};
+          }
+          break;
+        }
+        for(let d=0;d<4;d++){
+          const n=neighbors[d];if(n===null||n===e.map.exit||prev.has(n))continue;
+          prev.set(n,{p,d});q.push(n);
+        }
+      }
+      if(best?.dirs.length<=5)break;
+    }
+    return best;
+  })()`);
+  assert.ok(scenario,'A winning encounter with a preview must exist');
+  await evaluate("localStorage.clear();true");
+  await send('Page.navigate',{url:base},sessionId);
+  await until(()=>evaluate("document.querySelector('#active-creature')?.options.length===1"),'starter collection');
+  await evaluate("document.querySelector('#exp-seed').value="+JSON.stringify(String(scenario.seed))+";document.querySelector('#launch').click();true");
+  await until(()=>evaluate("!document.querySelector('#expedition').hidden"),'capture expedition');
+  for(let i=0;i<scenario.dirs.length;i++){
+    if(i===scenario.preview.index){
+      const xy=scenario.preview;
+      await evaluate(`(()=>{const c=document.querySelector('#field'),r=c.getBoundingClientRect(),s=Math.min(c.clientWidth/c.width,c.clientHeight/c.height);
+        c.dispatchEvent(new PointerEvent('pointermove',{clientX:r.left+c.clientLeft+(c.clientWidth-c.width*s)/2+${xy.x}*s,clientY:r.top+c.clientTop+(c.clientHeight-c.height*s)/2+${xy.y}*s}));return true;})()`);
+      assert.ok(await evaluate("!document.querySelector('#monster-tooltip').hidden&&document.querySelector('#monster-tooltip').textContent.includes('Прогноз: победа')"));
+    }
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:"+JSON.stringify(scenario.dirs[i])+",bubbles:true}));true");
+    await delay(240);
+  }
+  await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'winning battle',20000);
+  assert.equal(await evaluate("document.querySelector('#battle-state').textContent"),'VICTORY');
+  await evaluate("document.querySelector('#battle-next').click();true");
+  assert.ok(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.save.v1')).creatures.includes("+JSON.stringify(scenario.id)+")"));
+  await send('Page.navigate',{url:base},sessionId);
+  await until(()=>evaluate("document.querySelector('#active-creature')?.options.length===2"),'captured collection reload');
+  await evaluate("document.querySelector('#active-creature').value="+JSON.stringify(scenario.id)+";document.querySelector('#active-creature').dispatchEvent(new Event('change'));true");
+  assert.equal(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.save.v1')).selectedCreature"),scenario.id);
+  await send('Page.navigate',{url:base},sessionId);
+  await until(()=>evaluate("document.querySelector('#active-creature')?.value==="+JSON.stringify(scenario.id)),'saved selection');
   await send('Page.navigate',{url:base+'/lab.html'},sessionId);
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID'"),'debug lab');
   await evaluate("document.querySelector('#seed').value='123';document.querySelector('#corridor-width').value='2';document.querySelector('#form').requestSubmit();true");

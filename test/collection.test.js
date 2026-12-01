@@ -62,3 +62,14 @@ test('forecast matches all 50 seeded encounters for a wounded starter',()=>{
     assert.equal(p.status,b.status);assert.equal(p.finalHP,b.player.hp);assert.equal(p.enemyHP,b.enemy.hp);assert.equal(p.recoveredHP,b.finish().player.hp);
   }
 });
+
+test('hover hit testing accounts for room camera and never reveals fogged or defeated monsters',async()=>{
+  const {visibleMonsterAt,cameraOrigin,TILE}=await import('../src/game-renderer.js');
+  const {e,monster}=setup();
+  const origin=cameraOrigin(e.map,e.position),x=(monster.pos%e.map.width-origin.x+.5)*TILE,y=(Math.floor(monster.pos/e.map.width)-origin.y+.5)*TILE;
+  assert.equal(visibleMonsterAt(e,x,y),monster);
+  e.fog[monster.pos]=1;assert.equal(visibleMonsterAt(e,x,y),null);
+  e.fog[monster.pos]=0;assert.equal(visibleMonsterAt(e,x,y),null);
+  e.fog[monster.pos]=2;monster.collected=true;assert.equal(visibleMonsterAt(e,x,y),null);
+  assert.equal(visibleMonsterAt(e,-1,y),null);
+});
