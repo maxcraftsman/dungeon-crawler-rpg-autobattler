@@ -25,3 +25,6 @@ Run `npm test` for deterministic and lifecycle regression tests. Run `npm run te
 
 ## Milestone 03 — first combat integration
 Existing active catalog: 50 creatures, full 270-template catalog retained. Aquand starts at HP 10, MP 10, initiative 6. Cardinal adjacency through an open path starts a 1v1 autobattle; movement pauses. Survivors recover ceil(20% max HP) and all MP. See `docs/milestone-03-combat.md` for confirmed formulas and provisional rules. Existing save format unchanged.
+
+### v0.3.1 — recruitment and forecasts
+Hover over a visible monster for the deterministic forecast from the current party HP/MP (same encounter seed and battle algorithm). Victory recruits a previously unowned template on continuing from the battle result; collection is saved immediately, even before expedition completion. Camp selection persists and starts each expedition at full HP/MP. Collection holds one entry per template (Aquand + 50 active creatures); repeated victories do not create duplicates. Old saves default to Aquand. No XP or multi-unit party yet.

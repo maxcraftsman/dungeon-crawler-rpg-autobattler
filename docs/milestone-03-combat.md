@@ -14,7 +14,13 @@ Sources: project conversation excerpts and existing docs/creature_catalog.md, sc
 ## Provisional, not claimed approved
 - Aquand's missing damage and spell: D-like dragon, Damage 2, physical base 1, Water Pulse (base 6, MP cost 6).
 - 1v1 only; both sides automatically choose the available spell only when expected damage strictly exceeds physical damage; otherwise use physical. Ties in initiative resolve per round via seeded RNG.
-- Both combatants start at level 1 in this milestone; no XP, evolution, recruitment, capture, items, or multi-unit party yet.
-- Defeat ends the expedition, with all previously collected resources saved and no extra penalty. Aquand is restored for a new expedition, not revived during a battle.
+- Both combatants start at level 1 in this milestone; no XP, evolution, items, or multi-unit party yet. Recruitment and camp selection implemented in v0.3.1.
+- Defeat ends the expedition, with all previously collected resources saved and no extra penalty. The selected creature is restored for a new expedition, not revived during a battle.
 - No extra combat fuel cost or battle reward; existing scrap and artifacts remain the expedition rewards. Victory removes the encountered monster. Adjacent monsters can trigger consecutive duels.
 - Fuel depletion on movement takes precedence; no battle if expedition has ended.
+
+## v0.3.1 — confirmed follow-up
+- Hover forecast on visible uncollected monsters uses the same deterministic seed, battle engine and current HP/MP. No game state is changed.
+- Victory grants the defeated template when the player continues from the result. Persist the collection before committing the victory; failure is retryable.
+- Camp allows selecting an owned creature; selection survives reload and each expedition starts with its full HP/MP.
+- One collection entry per template (no duplicate instances), Aquand always owned. Old v1 saves load with Aquand as default. These duplicate and restoration policies are provisional defaults.

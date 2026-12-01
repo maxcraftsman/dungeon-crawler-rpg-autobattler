@@ -1,5 +1,5 @@
 import {VISIBLE,EXPLORED,roomAt} from './vision.js';
-const TILE=48,VIEW=16;
+export const TILE=48,VIEW=16;
 const COLORS={
   wall:'#0b1220',wallAccent:'#16263a',
   corridor:'#5f8fb3',corridorBorder:'#8bb7d6',
@@ -19,6 +19,15 @@ export function cameraOrigin(map,p,view=VIEW){
     if(room.h<=view)oy=Math.min(room.y-margin,Math.max(room.y+room.h+margin-view,oy));
   }
   return {x:ox,y:oy};
+}
+export function visibleMonsterAt(e,px,py){
+  if(px<0||py<0||px>=VIEW*TILE||py>=VIEW*TILE)return null;
+  const origin=cameraOrigin(e.map,e.position);
+  const x=Math.floor(origin.x+px/TILE),y=Math.floor(origin.y+py/TILE);
+  if(x<0||y<0||x>=e.map.width||y>=e.map.height)return null;
+  const p=y*e.map.width+x;
+  if(e.fog[p]!==VISIBLE)return null;
+  return e.map.objects.find(o=>o.pos===p&&o.type==='MONSTER'&&!o.collected)??null;
 }
 export function drawField(canvas,e,animation=null){
   const ctx=canvas.getContext('2d'),m=e.map,now=pos(e.position,m.width);
