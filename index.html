@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark"><title>Digital Ruins / Dungeon Lab</title><link rel="stylesheet" href="./styles.css"></head>
+<body>
+<header><div class="brand"><span class="mark">DR</span><div><h1>Digital Ruins</h1><p>PROCEDURAL DUNGEON LAB / 01</p></div></div><span class="version">MILESTONE 01</span></header>
+<main>
+<section class="stage"><div class="stage-head"><div><h2>Подземелье</h2><p id="subtitle">Генерация карты...</p></div><span id="status" role="status">INIT</span></div><canvas id="map" width="800" height="800" aria-label="Карта подземелья, вид сверху"></canvas><div class="legend"><span><i class="corridor"></i>Коридор</span><span><i class="room"></i>Комната</span><span><i class="entrance"></i>Проход</span><span><i class="start"></i>Вход</span><span><i class="exit"></i>Выход</span></div></section>
+<aside>
+<section class="panel"><h2>Генератор</h2><form id="form"><label for="seed">Seed (0 = случайный)</label><div class="inline"><input id="seed" type="number" min="0" max="4294967295" step="1" value="0" required><button id="random" type="button" class="secondary">Random</button></div><div class="fields"><div><label for="width">Ширина</label><input id="width" type="number" min="25" max="100" value="40" required></div><div><label for="height">Высота</label><input id="height" type="number" min="25" max="100" value="40" required></div><div><label for="minRooms">Мин. комнат</label><input id="minRooms" type="number" min="2" max="12" value="5" required></div><div><label for="maxRooms">Макс. комнат</label><input id="maxRooms" type="number" min="2" max="20" value="12" required></div></div><label for="loops">Доп. соединения <output id="loopValue">15%</output></label><input id="loops" type="range" min="0" max="60" value="15"><button class="primary" type="submit">Generate dungeon</button></form></section>
+<section class="panel"><h2>Визуализация</h2><label for="mode">Режим карты</label><select id="mode"><option value="normal">Обычная карта</option><option value="maze">Исходный лабиринт</option><option value="rooms">Только комнаты</option><option value="graph">Граф лабиринта</option><option value="coords">Координаты тайлов</option><option value="walkable">Проходимость / BFS</option></select><p id="hover" class="muted">Наведите курсор на тайл</p></section>
+<section class="panel"><h2>Телеметрия</h2><dl id="stats"></dl><button id="batch" type="button" class="secondary wide">Тестировать 200 Seed</button><pre id="report" aria-live="polite"></pre></section>
+</aside>
+</main><footer>Digital Ruins · HTML5 Canvas / native ES modules · <a href="https://github.com/maxcraftsman/dungeon-crawler-rpg-autobattler">Source on GitHub</a></footer>
+<script type="module" src="./src/app.js"></script>
+</body></html>
