@@ -80,3 +80,43 @@ test('fuel pickups can exceed capacity repeatedly and overflow carries to next f
   assert.ok(m.move((dir+2)%4));assert.equal(e.fuel,249);
   enterExit(m);assert.equal(e.fuel,248);assert.equal(e.fuelCapacity,200);assert.equal(e.floor,2);
 });
+
+test('populated two-wide corridors remain empty and mandatory routes reachable',()=>{
+  for(let seed=1;seed<=30;seed++){
+    const map=createFloor(seed,{corridorWidth:2});assert.ok(reachable(map).has(map.exit));
+    assert.deepEqual(map,createFloor(seed,{corridorWidth:2}));
+    for(const o of map.objects)assert.equal(map.tiles[o.pos],2);
+  }
+});
+test('boss room exists only on configured floors and does not add combat',()=>{
+  const rules={...GAME,bossFloors:[3]};
+  assert.equal(createFloor(123,{},[],rules,2).rooms.filter(r=>r.type==='BOSS').length,0);
+  assert.equal(createFloor(123,{},[],rules,3).rooms.filter(r=>r.type==='BOSS').length,1);
+});
+test('full camp expedition loop through actual movement, persistent loot and upgrade',()=>{
+  const kv=new Map(),storage={getItem:k=>kv.get(k)??null,setItem:(k,v)=>kv.set(k,v)};
+  const sm=new SaveManager(storage),initial=sm.load();initial.scrap=100;sm.write(initial);
+  const m=new ExpeditionManager(sm.load(),s=>sm.write(s)),e=m.start(123);
+  const queue=[e.position],prev=new Map([[e.position,null]]);
+  let target=null;
+  for(let i=0;i<queue.length;i++){
+    const p=queue[i];
+    if(e.map.objects.some(o=>o.pos===p&&o.type==='SCRAP')){target=p;break;}
+    for(let d=0;d<4;d++){
+      const q=destination(e.map,p,d);
+      if(q!==null&&q!==e.map.exit&&!prev.has(q)){prev.set(q,{p,d});queue.push(q);}
+    }
+  }
+  assert.notEqual(target,null);
+  const steps=[];for(let p=target;prev.get(p);p=prev.get(p).p)steps.unshift(prev.get(p).d);
+  for(const dir of steps)assert.ok(m.move(dir));
+  assert.ok(e.scrap>0);assert.equal(sm.load().scrap,100);
+  const dir=[0,1,2,3].find(d=>{const q=destination(e.map,e.position,d);return q!==null&&q!==e.map.exit;});
+  assert.notEqual(dir,undefined);
+  for(let i=0;i<1000&&e.status==='ACTIVE';i++)assert.ok(m.move(i%2?(dir+2)%4:dir));
+  assert.equal(e.status,'COMPLETED');
+  const saved=sm.load();assert.ok(saved.scrap>100);assert.equal(saved.completed,1);assert.equal(m.complete(),null);
+  const upgraded=purchase(saved,'fuel',s=>sm.write(s));assert.ok(upgraded);
+  const reload=new ExpeditionManager(new SaveManager(storage).load(),s=>sm.write(s));
+  assert.equal(reload.start(124).fuel,250);
+});

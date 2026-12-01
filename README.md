@@ -13,9 +13,12 @@ Camp → start expedition → explore with WASD/arrows → collect fuel, scrap a
 - game-renderer / game: Canvas rendering and UI
 
 ## Implementation decisions and limits
-- 40×40, one-tile corridors, unlimited floors; additional maze profiles and variable corridor width are pending.
+- 40×40, one- or two-tile corridors (one by default), unlimited floors; width selectable in Dungeon Lab. Additional maze profiles are pending.
 - Fuel is full at expedition start; movement costs one, then pickup resolves, then depletion is checked. Fuel pickups add their full quantity without a cap, including above nominal fuel capacity. Overflow carries between floors; capacity determines starting fuel only. Fuel found counts raw quantity, no camp fuel storage.
-- Secret rooms require one entrance; adjacent approach discovers door, E opens it. No combat or trap effects. Boss not configured.
+- Secret rooms require one entrance; adjacent approach discovers door, E opens it. No combat or trap effects. Optional BOSS rooms can be configured through bossFloors; REST weights favor longer routes. Bosses have no combat behavior.
 - Objects only in non-start rooms, never corridors; entering a room reveals its entire interior and the camera fits it. Scrap multiplier = 1 + 0.25 × (floor − 1), rounded per pickup; fuel and artifacts unchanged. Object density 7.5% of eligible room tiles, fuel 10–30, scrap 5–25, six example artifacts, L4 upgrade costs 800/1200: provisional balance.
 - Save v1 stores permanent data and last results only. Active expeditions are not resumable after reload. Storage errors retain pending rewards in memory; corrupt saves are not overwritten. Multi-tab concurrency is not supported.
 - Debug lab continues to display geometry only.
+
+## QA
+Run `npm test` for deterministic and lifecycle regression tests. Run `npm run test:browser` with Chromium or Chrome installed (`CHROME_BIN` can override the executable). See `docs/milestone-02.md` for the acceptance checklist and superseding rules.

@@ -4,7 +4,7 @@ import {DEFAULT} from './config.js';
 import {render} from './renderer.js';
 const $=id=>document.getElementById(id);
 let map=null;
-function config(){return {...DEFAULT,width:Number($('width').value),height:Number($('height').value),minRooms:Number($('minRooms').value),maxRooms:Number($('maxRooms').value),loopChance:Number($('loops').value)/100};}
+function config(){const corridorWidth=Number($('corridor-width').value);return {...DEFAULT,corridorWidth,cellStep:corridorWidth===2?4:DEFAULT.cellStep,width:Number($('width').value),height:Number($('height').value),minRooms:Number($('minRooms').value),maxRooms:Number($('maxRooms').value),loopChance:Number($('loops').value)/100};}
 function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
 function generateMap(seed=Number($('seed').value)){
   try{
