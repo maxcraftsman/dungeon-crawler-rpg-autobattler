@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createServer} from 'node:net';
@@ -14,7 +14,7 @@ const probe=createServer();probe.listen(0,'127.0.0.1');await once(probe,'listeni
 const port=probe.address().port;await new Promise(r=>probe.close(r));
 const base='http://127.0.0.1:'+port,dir=await mkdtemp(join(tmpdir(),'ruins-smoke-'));
 const server=spawn(process.execPath,['server.js'],{env:{...process.env,PORT:String(port)},stdio:'ignore'});
-let browser;
+let browser,socket;let chromeLog='';
 async function until(fn,label,ms=12000){
   const deadline=Date.now()+ms;let last;
   while(Date.now()<deadline){try{if(await fn())return;}catch(e){last=e;}await delay(60);}
@@ -22,24 +22,31 @@ async function until(fn,label,ms=12000){
 }
 try{
   await until(async()=> (await fetch(base)).ok,'HTTP startup');
-  browser=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-pipe','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe','pipe','pipe']});
-  let id=0,buffer='',pending=new Map(),exceptions=[];
-  browser.stderr.resume();
-  browser.stdio[4].setEncoding('utf8');
-  browser.stdio[4].on('data',chunk=>{
-    buffer+=chunk;let end;
-    while((end=buffer.indexOf('\0'))>=0){
-      const raw=buffer.slice(0,end);buffer=buffer.slice(end+1);if(!raw)continue;
-      const msg=JSON.parse(raw);
-      if(msg.method==='Runtime.exceptionThrown')exceptions.push(msg.params.exceptionDetails.text);
-      const waiter=pending.get(msg.id);
-      if(waiter){pending.delete(msg.id);clearTimeout(waiter.timer);msg.error?waiter.reject(Error(msg.error.message)):waiter.resolve(msg.result);}
-    }
+  browser=spawn(chrome,['--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-debugging-address=127.0.0.1','--remote-debugging-port=0','--user-data-dir='+dir,'about:blank'],{stdio:['ignore','ignore','pipe']});
+  browser.stderr.on('data',chunk=>{chromeLog=(chromeLog+chunk.toString()).slice(-4000);});
+  let id=0,pending=new Map(),exceptions=[],endpoint;
+  await until(async()=>{
+    if(browser.exitCode!==null)throw Error('Chrome exited: '+browser.exitCode+' '+chromeLog);
+    const [port,path]=(await readFile(join(dir,'DevToolsActivePort'),'utf8')).trim().split(/\r?\n/);
+    if(!port||!path)return false;
+    endpoint='ws://127.0.0.1:'+port+path;return true;
+  },'Chrome DevTools startup',30000);
+  socket=new WebSocket(endpoint);
+  await new Promise((resolve,reject)=>{
+    const timer=setTimeout(()=>reject(Error('WebSocket startup timeout: '+chromeLog)),20000);
+    socket.addEventListener('open',()=>{clearTimeout(timer);resolve();},{once:true});
+    socket.addEventListener('error',()=>{clearTimeout(timer);reject(Error('Chrome DevTools connection failed: '+chromeLog));},{once:true});
+  });
+  socket.addEventListener('message',event=>{
+    const msg=JSON.parse(event.data);
+    if(msg.method==='Runtime.exceptionThrown')exceptions.push(msg.params.exceptionDetails.text);
+    const waiter=pending.get(msg.id);
+    if(waiter){pending.delete(msg.id);clearTimeout(waiter.timer);msg.error?waiter.reject(Error(msg.error.message)):waiter.resolve(msg.result);}
   });
   const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
-    const n=++id,timer=setTimeout(()=>{pending.delete(n);reject(Error('CDP timeout: '+method));},12000);
+    const n=++id,timer=setTimeout(()=>{pending.delete(n);reject(Error('CDP timeout: '+method+' '+chromeLog));},20000);
     pending.set(n,{resolve,reject,timer});
-    browser.stdio[3].write(JSON.stringify({id:n,method,params,...(sessionId?{sessionId}:{})})+'\0');
+    socket.send(JSON.stringify({id:n,method,params,...(sessionId?{sessionId}:{})}));
   });
   const {targetId}=await send('Target.createTarget',{url:'about:blank'});
   const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true});
@@ -99,6 +106,7 @@ try{
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID' && document.querySelector('#subtitle').textContent.includes('123')"),'wide corridor lab');
   assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, real autobattle, and 2-cell debug map');
 }finally{
-  if(browser){const closed=once(browser,'exit').catch(()=>{});browser.kill();await Promise.race([closed,delay(2000)]);}
+  if(socket)socket.close();
+  if(browser){if(browser.exitCode===null){const closed=once(browser,'exit').catch(()=>{});browser.kill();await Promise.race([closed,delay(2000)]);}}
   server.kill();await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
 }
