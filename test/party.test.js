@@ -58,7 +58,7 @@ test('a newly recruited creature acts in the very next encounter without a camp 
   const action=m.battleStep();assert.equal(action.side,'player');assert.equal(action.index,1);assert.equal(action.attacker,a.name);
 });
 test('all living units must be defeated; team recovery is per-survivor and idempotent',()=>{
-  const a=starter(),b=new Battle([{...a,hp:1,initiative:0},{...a,hp:7,initiative:9,physical_power:100}], [{...a,initiative:99,physical_power:100},{...a,hp:1,initiative:0}],123);
+  const a=starter(),b=new Battle([{...a,hp:1,initiative:0},{...a,hp:7,initiative:9,physical_power:100}], [{...a,initiative:99,physical_power:100},{...a,hp:1,initiative:0,physical_power:0,physical_base_damage:0,magic_base_damage:0,mp:0}],123);
   const first=b.step();assert.equal(first.side,'enemy');assert.equal(b.players[0].hp,0);assert.equal(b.status,'ACTIVE');
   const r=run(b);assert.equal(r.status,'VICTORY');assert.equal(r.players[0].hp,0);assert.equal(r.players[1].hp,9);assert.equal(r.players[1].mp,a.max_mp);assert.deepEqual(b.finish(),r);
 });
