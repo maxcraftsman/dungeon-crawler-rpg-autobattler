@@ -22,15 +22,19 @@ export class ExpeditionManager {
     e.dir=dir;
     const next=destination(e.map,e.position,dir);
     if(next===null)return false;
+    // Prepare the next floor before committing the step, so generation failure cannot strand the van on E.
+    let nextMap=null;
+    if(next===e.map.exit&&e.fuel>1){
+      const nextFloor=e.floor+1,source=rng((e.seed^Math.imul(nextFloor,0x9e3779b9))>>>0);
+      const seed=Math.floor(source()*4294967295)+1;
+      nextMap=createFloor(seed,e.config,[...this.save.artifacts,...e.artifacts],this.rules,nextFloor);
+    }
     e.position=next;consumeStep(e);e.steps++;collect(e);this.refresh();
     // Resolve pickups before depletion, so fuel found on the last step can rescue the expedition.
     checkFuel(e,event=>{if(event===DEPLETED)this.complete();});
-    if(e.status==='ACTIVE'&&e.position===e.map.exit&&e.floor<this.rules.floorCount){
-      const nextFloor=e.floor+1,source=rng((e.seed^Math.imul(nextFloor,0x9e3779b9))>>>0);
-      const seed=Math.floor(source()*4294967295)+1;
-      const map=createFloor(seed,e.config,[...this.save.artifacts,...e.artifacts],this.rules);
+    if(e.status==='ACTIVE'&&nextMap){
       e.previousExplored+=e.fog.reduce((n,v)=>n+(v>0),0);
-      e.map=map;e.floor=nextFloor;e.position=map.start;e.fog=new Uint8Array(map.tiles.length);this.refresh();
+      e.map=nextMap;e.floor++;e.position=nextMap.start;e.fog=new Uint8Array(nextMap.tiles.length);this.refresh();
     }
     return true;
   }
@@ -39,7 +43,7 @@ export class ExpeditionManager {
     const e=this.exp;
     if(!e||e.status!=='ACTIVE'||e.fuel>0)return null;
     if(this.save.completed>=e.id){e.status='COMPLETED';return this.save.lastResult;}
-    const result={id:e.id,reason:'Топливо закончилось',scrap:e.scrap,fuelFound:e.fuelFound,artifacts:e.artifacts.length,explored:e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0),steps:e.steps,seed:e.seed,balance:this.save.scrap+e.scrap};
+    const result={id:e.id,reason:'Топливо закончилось',scrap:e.scrap,fuelFound:e.fuelFound,artifacts:e.artifacts.length,explored:e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0),steps:e.steps,seed:e.seed,floor:e.floor,balance:this.save.scrap+e.scrap};
     const artifacts=[...new Map([...this.save.artifacts,...e.artifacts].map(a=>[a.id,a])).values()];
     const next={...this.save,scrap:result.balance,artifacts,completed:e.id,lastResult:result};
     // Atomic single storage write; if it fails, keep pending loot and allow retry.

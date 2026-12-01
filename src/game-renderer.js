@@ -1,12 +1,24 @@
-import {VISIBLE,EXPLORED} from './vision.js';
+import {VISIBLE,EXPLORED,roomAt} from './vision.js';
 const TILE=48,VIEW=16;
 const COLORS={FUEL:'#e8bc66',SCRAP:'#b3c5ce',ARTIFACT:'#cfa5ff',MONSTER:'#d36d79'};
 const pos=(p,w)=>({x:p%w,y:Math.floor(p/w)});
+export function cameraOrigin(map,p,view=VIEW){
+  const {x,y}=pos(p,map.width),room=roomAt(map,p);
+  let ox=x+.5-view/2,oy=y+.5-view/2;
+  if(room){
+    // Shift camera just enough to fit the whole room, including a one-tile margin when possible.
+    const margin=Math.max(0,Math.min(1,(view-Math.max(room.w,room.h))/2));
+    if(room.w<=view)ox=Math.min(room.x-margin,Math.max(room.x+room.w+margin-view,ox));
+    if(room.h<=view)oy=Math.min(room.y-margin,Math.max(room.y+room.h+margin-view,oy));
+  }
+  return {x:ox,y:oy};
+}
 export function drawField(canvas,e,animation=null){
   const ctx=canvas.getContext('2d'),m=e.map,now=pos(e.position,m.width);
   const a=animation?pos(animation.from,m.width):now;
   const t=animation?animation.t:1,px=a.x+(now.x-a.x)*t,py=a.y+(now.y-a.y)*t;
-  const cx=px+.5,cy=py+.5,ox=cx-VIEW/2,oy=cy-VIEW/2;
+  const before=cameraOrigin(m,animation?animation.from:e.position),after=cameraOrigin(m,e.position);
+  const ox=before.x+(after.x-before.x)*t,oy=before.y+(after.y-before.y)*t;
   canvas.width=VIEW*TILE;canvas.height=VIEW*TILE;
   ctx.fillStyle='#080d14';ctx.fillRect(0,0,canvas.width,canvas.height);
   const at=p=>{const {x,y}=pos(p,m.width);return [(x-ox)*TILE,(y-oy)*TILE];};
@@ -22,7 +34,7 @@ export function drawField(canvas,e,animation=null){
   if(e.fog[m.exit]){const [x,y]=at(m.exit);ctx.strokeStyle=e.fog[m.exit]===VISIBLE?'#68e0ca':'#375b55';ctx.lineWidth=2;ctx.strokeRect(x+8,y+8,TILE-16,TILE-16);ctx.font='bold 14px monospace';ctx.fillStyle=ctx.strokeStyle;ctx.textAlign='center';ctx.fillText('E',x+TILE/2,y+TILE/2+5);}
   for(const d of m.doors??[]){if(!d.discovered||(!e.fog[d.a]&&!e.fog[d.b]))continue;const [x,y]=at(d.a),[xx,yy]=at(d.b),mx=(x+xx+TILE)/2,my=(y+yy+TILE)/2;ctx.strokeStyle=d.open?'#406c64':'#cfa5ff';ctx.lineWidth=4;ctx.beginPath();if(x===xx){ctx.moveTo(mx-15,my);ctx.lineTo(mx+15,my);}else{ctx.moveTo(mx,my-15);ctx.lineTo(mx,my+15);}ctx.stroke();}
   for(const o of m.objects){if(o.collected||e.fog[o.pos]!==VISIBLE)continue;const [x,y]=at(o.pos);ctx.save();ctx.translate(x+TILE/2,y+TILE/2);ctx.fillStyle=COLORS[o.type];ctx.strokeStyle=COLORS[o.type];ctx.lineWidth=2;if(o.type==='FUEL'){ctx.fillRect(-8,-11,16,22);ctx.fillRect(1,-15,6,5);ctx.fillStyle='#694b2c';ctx.fillRect(-4,-6,8,12);}else if(o.type==='SCRAP'){ctx.fillRect(-11,-5,18,8);ctx.rotate(-.5);ctx.fillRect(-8,-7,15,7);}else if(o.type==='ARTIFACT'){ctx.rotate(Math.PI/4);ctx.fillRect(-8,-8,16,16);ctx.strokeRect(-11,-11,22,22);}else{ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#432b3a';ctx.fillRect(-6,-3,4,4);ctx.fillRect(2,-3,4,4);}ctx.restore();}
-  ctx.save();ctx.translate(canvas.width/2,canvas.height/2);ctx.rotate(e.dir*Math.PI/2);
+  ctx.save();ctx.translate((px+.5-ox)*TILE,(py+.5-oy)*TILE);ctx.rotate(e.dir*Math.PI/2);
   ctx.fillStyle='#070b0e';for(const x of [-15,10])for(const y of [-15,9])ctx.fillRect(x,y,5,9);
   ctx.fillStyle='#b9bb85';ctx.beginPath();ctx.roundRect(-12,-19,24,38,5);ctx.fill();
   ctx.fillStyle='#2a5963';ctx.fillRect(-9,-12,18,8);ctx.fillStyle='#596b57';ctx.fillRect(-8,0,16,14);

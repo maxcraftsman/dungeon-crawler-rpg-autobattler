@@ -1,6 +1,6 @@
 export const GAME = Object.freeze({
   movementMs: 145,
-  floorCount: 1,
+  scrapGrowthPerFloor: 0.25,
   objectDensity: 0.075,
   fuelAmount: [10, 30],
   scrapAmount: [5, 25],

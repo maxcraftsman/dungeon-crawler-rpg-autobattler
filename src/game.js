@@ -34,11 +34,11 @@ function camp(){
 function hud(){
   const e=manager.exp;$('fuel-number').textContent=e.fuel+' / '+e.fuelCapacity;$('fuel-bar').max=e.fuelCapacity;$('fuel-bar').value=e.fuel;
   $('exp-info').textContent='SEED '+e.map.seed+' · FLOOR '+e.floor+' · '+e.map.width+' × '+e.map.height;
-  rows('loot',[['Scrap',e.scrap],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
+  rows('loot',[['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
   $('retry-save').hidden=e.fuel>0||e.status!=='ACTIVE';
 }
 function render(){drawField($('field'),manager.exp);drawMinimap($('minimap'),manager.exp);hud();}
-function results(r){show('results');$('reason').textContent=r.reason;rows('result-stats',[['Scrap собрано','+'+r.scrap],['Топливо найдено',r.fuelFound],['Артефакты',r.artifacts],['Исследовано клеток',r.explored],['Шаги',r.steps],['Баланс Scrap',r.balance],['Seed',r.seed]]);}
+function results(r){show('results');$('reason').textContent=r.reason;rows('result-stats',[['Scrap собрано','+'+r.scrap],['Топливо найдено',r.fuelFound],['Артефакты',r.artifacts],['Исследовано клеток',r.explored],['Шаги',r.steps],['Достигнутый этаж',r.floor??1],['Баланс Scrap',r.balance],['Seed',r.seed]]);}
 $('launch').addEventListener('click',()=>{if(!$('exp-seed').reportValidity())return;try{notice();manager.start(Number($('exp-seed').value));show('expedition');$('message').textContent='';render();}catch(e){notice(e.message);}});
 $('continue').addEventListener('click',()=>{manager.exp=null;camp();});
 $('retry-save').addEventListener('click',()=>{try{const r=manager.complete();if(r){notice();results(r);}}catch(e){notice(e.message);}});
@@ -48,7 +48,7 @@ function move(dir){
   try{
     if(!manager.move(dir)){render();$('message').textContent=e.fuel>0?'Проход заблокирован.':'Топливо закончилось.';return;}
     $('message').textContent='';
-    if(e.floor!==floor){render();return;}
+    if(e.floor!==floor){render();$('message').textContent='Этаж '+e.floor+' · Scrap ×'+e.map.rewardMultiplier.toFixed(2);return;}
     busy=true;const start=performance.now();
     function frame(now){
       const t=Math.min(1,(now-start)/GAME.movementMs);

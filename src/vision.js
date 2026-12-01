@@ -20,6 +20,10 @@ export function lineOfSight(map,from,to) {
   }
   return true;
 }
+export function roomAt(map,p) {
+  const x=p%map.width,y=Math.floor(p/map.width);
+  return map.rooms?.find(r=>x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)??null;
+}
 export function reveal(map,fog,p,radius) {
   for(let i=0;i<fog.length;i++)if(fog[i]===VISIBLE)fog[i]=EXPLORED;
   const w=map.width,x=p%w,y=Math.floor(p/w);
@@ -28,5 +32,8 @@ export function reveal(map,fog,p,radius) {
       const q=yy*w+xx;
       if(Math.abs(x-xx)+Math.abs(y-yy)<=radius&&lineOfSight(map,p,q))fog[q]=VISIBLE;
     }
+  const room=roomAt(map,p);
+  if(room)for(let y=room.y;y<room.y+room.h;y++)
+    for(let x=room.x;x<room.x+room.w;x++)fog[y*w+x]=VISIBLE;
   return fog;
 }

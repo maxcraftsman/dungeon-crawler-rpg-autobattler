@@ -1,13 +1,14 @@
 import test from 'node:test';
 import {GAME} from '../src/game-config.js';
 import assert from 'node:assert/strict';
-import {createFloor,reachable} from '../src/event-placer.js';
+import {createFloor,reachable,scrapMultiplier} from '../src/event-placer.js';
 import {ExpeditionManager} from '../src/expedition-manager.js';
 import {freshSave,SaveManager} from '../src/save-manager.js';
 import {purchase,stats} from '../src/upgrade-manager.js';
 import {destination} from '../src/movement.js';
-import {reveal,VISIBLE,EXPLORED} from '../src/vision.js';
-test('200 populated seeds reproducible; mandatory routes open',()=>{for(let seed=1;seed<=200;seed++){const a=createFloor(seed);assert.deepEqual(a,createFloor(seed));assert.ok(reachable(a).has(a.exit));assert.equal(new Set(a.objects.map(o=>o.pos)).size,a.objects.length);}});
+import {reveal,VISIBLE,EXPLORED,roomAt} from '../src/vision.js';
+import {cameraOrigin} from '../src/game-renderer.js';
+test('200 populated seeds reproducible; mandatory routes open',()=>{for(let seed=1;seed<=200;seed++){const a=createFloor(seed);assert.deepEqual(a,createFloor(seed));assert.ok(reachable(a).has(a.exit));assert.equal(new Set(a.objects.map(o=>o.pos)).size,a.objects.length);for(const o of a.objects){assert.equal(a.tiles[o.pos],2);assert.ok(roomAt(a,o.pos));}}});
 function expedition(){const m=new ExpeditionManager(freshSave(),()=>{});const e=m.start(123);const dir=[0,1,2,3].find(d=>destination(e.map,e.position,d)!==null);return {m,e,dir,p:destination(e.map,e.position,dir)};}
 test('blocked move free; successful step costs 1; last-step pickup rescues',()=>{const {m,e,dir,p}=expedition();assert.equal(m.move(-1),false);assert.equal(e.fuel,200);e.map.objects=[];m.move(dir);assert.equal(e.fuel,199);e.fuel=1;const back=(dir+2)%4,q=destination(e.map,p,back);e.map.objects=[{pos:q,type:'FUEL',amount:20,collected:false}];assert.ok(m.move(back));assert.equal(e.fuel,20);assert.equal(e.status,'ACTIVE');assert.ok(e.map.objects[0].collected);});
 test('depletion saves loot once; failure retains loot for retry',()=>{const {m,e,dir,p}=expedition();let writes=0;m.persist=()=>{writes++;if(writes===1)throw Error('disk');};e.map.objects=[{pos:p,type:'SCRAP',amount:25,collected:false}];e.fuel=1;assert.throws(()=>m.move(dir));assert.equal(e.scrap,25);assert.equal(m.save.scrap,0);assert.equal(m.move(dir),false);assert.equal(m.complete().scrap,25);assert.equal(m.save.scrap,25);assert.equal(m.complete(),null);assert.equal(writes,2);});
@@ -27,11 +28,47 @@ test('fuel capped, pickups collected once, monsters inert and artifacts deduplic
   assert.ok(m.move((dir+2)%4));assert.ok(m.move(dir));assert.equal(e.scrap,10);assert.equal(e.fuelFound,30);
   e.fuel=1;assert.ok(m.move((dir+2)%4));assert.equal(m.save.artifacts.length,1);assert.equal(m.save.artifacts[0].id,'a');
 });
-test('two configured floors: exit transitions without manual extraction',()=>{
-  const m=new ExpeditionManager(freshSave(),()=>{}, {...GAME,floorCount:2});
-  const e=m.start(123);const from=e.map.seed;
-  const exit=e.map.exit;for(let dir=0;dir<4;dir++){
-    const p=destination(e.map,exit,dir);if(p===null)continue;e.position=p;
-    assert.ok(m.move((dir+2)%4));assert.equal(e.floor,2);assert.notEqual(e.map.seed,from);assert.equal(e.position,e.map.start);assert.equal(e.status,'ACTIVE');return;
-  }assert.fail('Exit has no neighbor');
+function enterExit(m){
+  const e=m.exp;
+  for(let dir=0;dir<4;dir++){
+    const p=destination(e.map,e.map.exit,dir);if(p===null)continue;
+    e.position=p;assert.ok(m.move((dir+2)%4));return;
+  }
+  assert.fail('Exit has no neighbor');
+}
+test('unlimited exits preserve loot, fuel, artifacts and cumulative stats',()=>{
+  const m=new ExpeditionManager(freshSave(),()=>{}),e=m.start(123);
+  const artifact={id:'a',name:'A',description:'D',rarity:'rare'};
+  e.scrap=30;e.fuelFound=44;e.artifacts=[artifact];
+  const seeds=new Set([e.map.seed]);
+  for(let floor=2;floor<=35;floor++){
+    enterExit(m);assert.equal(e.floor,floor);assert.equal(e.position,e.map.start);
+    assert.equal(e.fuel,201-floor);assert.equal(e.scrap,30);assert.equal(e.fuelFound,44);
+    assert.deepEqual(e.artifacts,[artifact]);assert.equal(e.status,'ACTIVE');assert.equal(e.steps,floor-1);
+    assert.equal(e.map.rewardMultiplier,1+(floor-1)*.25);assert.ok(e.previousExplored>0);
+    assert.ok(!seeds.has(e.map.seed));seeds.add(e.map.seed);
+  }
+  assert.equal(m.save.scrap,0);
+});
+test('fuel depletion on exit completes expedition instead of advancing',()=>{
+  const m=new ExpeditionManager(freshSave(),()=>{}),e=m.start(123);e.fuel=1;e.scrap=12;
+  enterExit(m);assert.equal(e.floor,1);assert.equal(e.status,'COMPLETED');assert.equal(m.save.scrap,12);assert.equal(m.save.lastResult.floor,1);
+});
+test('scrap grows with depth, fuel quantities and object placement remain the same for same seed',()=>{
+  const a=createFloor(123),b=createFloor(123,{},[],GAME,5);
+  assert.equal(scrapMultiplier(5),2);assert.ok(a.objects.some(o=>o.type==='SCRAP'));
+  assert.deepEqual(b.objects,a.objects.map(o=>o.type==='SCRAP'?{...o,amount:o.amount*2}:o));
+});
+test('room fully visible on entry, explored on departure, camera fits room',()=>{
+  const map={width:24,height:24,tiles:new Uint8Array(576),doors:[],rooms:[{x:3,y:3,w:11,h:11}]};
+  const r=map.rooms[0];
+  for(let y=3;y<14;y++)for(let x=3;x<14;x++)map.tiles[y*24+x]=2;
+  const fog=new Uint8Array(576),start=3*24+3;map.tiles[start-1]=1;map.tiles[3*24+1]=1;
+  reveal(map,fog,start-1,1);assert.equal(fog[13*24+13],0);
+  reveal(map,fog,start,1);
+  for(let y=3;y<14;y++)for(let x=3;x<14;x++)assert.equal(fog[y*24+x],VISIBLE);
+  for(const p of [start,13*24+13,3*24+13,13*24+3]){
+    const c=cameraOrigin(map,p);assert.ok(c.x<=r.x&&c.y<=r.y&&c.x+16>=r.x+r.w&&c.y+16>=r.y+r.h);
+  }
+  reveal(map,fog,3*24+1,1);assert.equal(fog[13*24+13],EXPLORED);
 });
