@@ -1,5 +1,7 @@
 # Milestone 03 — Combat foundation
 
+> Historical implementation log. Later v0.3.1/v0.3.2 sections supersede earlier single-unit restrictions. Current source of navigation: [PROJECT.md](../PROJECT.md); open decisions: [backlog](../backlog/game-design.md).
+
 Sources: project conversation excerpts and existing docs/creature_catalog.md, scripts/creature_generator.py and JSON data. Full neighboring conversation history was not available. The integration uses the existing 50 active creatures and keeps all 270 catalog templates unchanged.
 
 ## Implemented

@@ -1,5 +1,7 @@
 # Milestone 02 — Expedition foundation, v0.2.2
 
+> Historical record for v0.2.2. Current game includes combat and collection; see [PROJECT.md](../PROJECT.md), [Milestone 03](milestone-03-combat.md) and [backlog](../backlog/README.md).
+
 The uploaded expedition specification is the baseline. Later explicit user decisions supersede conflicting clauses:
 - all collectible items and monsters appear only inside rooms, never corridors; start room empty, exit tile reserved;
 - entire current room visible from entry; corridor LOS and Manhattan radius unchanged;

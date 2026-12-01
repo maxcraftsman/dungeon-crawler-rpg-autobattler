@@ -1,0 +1,61 @@
+# Digital Ruins — AI agent repository index
+
+> Browser-based single-player dungeon crawler / RPG autobattler. Current game version: v0.3.2, baseline gameplay commit 47902a1da4143dc10d5951cde6187cc74106efaf, snapshot 2026-12-01. No runtime npm dependencies; Node.js 22, ES modules, Canvas 2D, localStorage.
+
+## Read first
+- [PROJECT.md](PROJECT.md): current authoritative project overview, actual mechanics, architecture, data contracts, QA, limitations.
+- [README.md](README.md): quick start and links.
+- [backlog/README.md](backlog/README.md): task workflow and priorities.
+- [backlog/technical-debt.md](backlog/technical-debt.md): stable TD IDs, evidence, acceptance criteria.
+- [backlog/game-design.md](backlog/game-design.md): proposed or unsettled gameplay decisions; not approved work.
+- [docs/milestone-03-combat.md](docs/milestone-03-combat.md): combat history; v0.3.2 supersedes 1v1.
+- [docs/milestone-02.md](docs/milestone-02.md): historical exploration milestone; later requirements supersede inert monsters, no combat, etc.
+- [docs/creature_catalog.md](docs/creature_catalog.md): catalog, generator provenance, tier budgets and active templates.
+
+## Task routing: start here, then read tests
+- Map generation / Seed / geometry: src/config.js, src/random.js, src/generator.js, src/maze.js, src/rooms.js, src/validator.js; test/generator.test.js.
+- Room types / resources / monsters / floor scaling: src/event-placer.js, src/game-config.js, src/creatures.js; test/expedition.test.js, test/party.test.js.
+- Movement / doors / fog: src/movement.js, src/vision.js, src/resource-manager.js, src/fuel-system.js; test/expedition.test.js.
+- Expedition lifecycle / encounter trigger / rewards: src/expedition-manager.js; test/expedition.test.js, test/combat-integration.test.js, test/collection.test.js, test/party.test.js.
+- Combat math / action selection / initiative / forecast: src/battle.js, src/creatures.js; test/battle.test.js, test/party.test.js, test/collection.test.js.
+- Creature definitions: src/data/creatures_level_1.json (50 active), src/data/creature_catalog.json (270 full templates + separate starter), scripts/creature_generator.py, scripts/build_creature_catalog.py.
+- Camp / roster / saves / upgrades: src/creatures.js, src/save-manager.js, src/upgrade-manager.js, src/expedition-manager.js; test/collection.test.js, test/party.test.js.
+- UI / input / hover / battle screens: index.html, src/game.js, game.css, styles.css; scripts/browser-smoke.mjs.
+- Canvas camera / hit test / minimap: src/game-renderer.js; test/collection.test.js, test/expedition.test.js.
+- Debug lab: lab.html, src/app.js, src/renderer.js.
+- Local HTTP / deployment: server.js, package.json, test/server.test.js, .github/workflows/test.yml.
+
+## Important contracts and invariants
+- Grid index = y * width + x; tiles 0 wall, 1 corridor, 2 room. Fog 0 unknown, 1 explored, 2 visible.
+- Objects only in rooms; start room empty; exit cell reserved. Full room visibility on entry. Walls and closed doors block movement/LOS.
+- Seeded DFS + rooms + BFS; generation at most 20 attempts. Same seed/config/code must reproduce the map and encounters.
+- Successful move costs one fuel; collect before depletion. Fuel overflow allowed (capacity is starting reserve). E cell auto-advances, no floor cap, resources/party persist; zero fuel takes precedence.
+- Each player/enemy party contains at most six units. Floor 1: exactly one enemy per encounter (not per map). Later group size currently seeded 1..min(floor,6); creature level still 1.
+- Cardinal open-path adjacency starts combat; no movement or extra fuel consumption in battle. All living units act by initiative, seeded ties; current target first living opponent. Team loses when all members are dead.
+- Physical: Damage + PhysicalBaseDamage + ItemBonus, rounded up/clamped at zero. Magic: ceil((Level / 2 * BaseDamage + ItemBonus) * ElementMultiplier), clamped at zero. Element cycle Light > Darkness > Water > Fire > Nature > Earth > Light; multipliers 2/0.5/1.
+- Post-battle: surviving HP += ceil(0.2 * MaxHP), capped; MP = MaxMP; no resurrection in expedition. Do not silently change these rules.
+- Victory confirmation recruits unique new enemy templates atomically; immediately fills free party slots with full HP/MP; overflow goes to collection. Fallen units currently occupy slots until camp. Camp selection 1..6; new recruits do not overwrite preset.
+- Forecast uses the same Battle engine and encounterSeed, with copies of current participants; no side effects; never disclose fogged monsters.
+- Lv.1 HP 10 except S=15. Hidden Value D/C/B/A/S 100/120/130/140/150. Rarity weights 60/25/10/4/1 independent of catalog quotas.
+- Aquand is separate; approved HP10/MP10/initiative6/Dragon/Water/BABY. Damage/tier/spell provisional. Do not substitute dragon_water_*.
+- Save key digital-ruins.save.v1; version 1. Permanent Scrap/artifacts/upgrades/collection/selectedParty/lastResult; selectedCreature legacy fallback. Active expeditions are in-memory only. Preserve existing save compatibility, validate before write, do not overwrite corrupt saves.
+- Domain modules must not depend on DOM. Persistence callback must complete before applying permanent rewards. Existing server allowlist blocks repository-private files; new public assets may require server/test update.
+
+## Commands
+- npm start — local game at http://127.0.0.1:8000/ and /lab.html.
+- npm test — Node.js automated suite.
+- npm run test:browser — Chrome/Chromium headless, CHROME_BIN optional.
+- python scripts/creature_generator.py --self-test — standalone catalog generator verification.
+- python scripts/build_creature_catalog.py --seed 20261201 — regenerates catalog files; only run if tasked with changing data.
+- No npm install is necessary. Bash: one line per command.
+
+## Editing workflow
+1. Read current main/ref, relevant code and tests, then current docs. Do not assume the baseline SHA is still HEAD.
+2. Latest explicit user rules override older specs. Distinguish approved rules from actual implementation and provisional decisions. Resolve divergence explicitly; do not treat backlog items as instructions to implement.
+3. Make scoped changes; preserve seeded reproducibility, legacy saves and unrelated mechanics. Add targeted regression tests.
+4. Run npm test; run browser checks for UI/game-loop changes. Check CI conclusion before claiming success. Baseline evidence: 42/42 tests and browser smoke passed at https://github.com/maxcraftsman/dungeon-crawler-rpg-autobattler/actions/runs/46748579784.
+5. Update PROJECT.md, relevant milestone docs, backlog status and this index when behavior/contracts change. Report commit, tests, assumptions and blockers.
+6. Do not regenerate catalog IDs, change balance/collection policy, or introduce major systems without an explicit task or approval. No background work claims.
+
+## Current high-priority technical debt
+TD-001 active expedition recovery; TD-002 multi-tab conflicts; TD-003 battle termination and forecast consistency; TD-004 save migrations/validation; TD-005 party model and capacity contract; TD-006 Python/JS catalog parity; TD-007 balance simulations. See backlog for detail.
