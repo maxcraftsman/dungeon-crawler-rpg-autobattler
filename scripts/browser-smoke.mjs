@@ -217,6 +217,20 @@ try{
   await evaluate("window.confirm=()=>true;document.querySelector('#retreat').click();true");
   await until(()=>evaluate("!document.querySelector('#results').hidden"),'EP extraction results');
   await fitSizes('EP results');
+  // Fill the default three slots with strong catalog creatures, then win an actual training encounter.
+  await evaluate(`(async()=>{const {ACTIVE_CREATURES}=await import('/src/creatures.js');const key='digital-ruins.ep.v1',s=JSON.parse(localStorage.getItem(key));const ids=ACTIVE_CREATURES.filter(t=>t.tier==='S').slice(0,2).map(t=>t.template_id);s.creatures=['aquand',...ids];s.selectedParty=[...s.creatures];s.selectedCreature='aquand';s.upgrades.capacity=0;localStorage.setItem(key,JSON.stringify(s));return true;})()`);
+  await send('Page.navigate',{url:base},sessionId);
+  await until(()=>evaluate("document.querySelector('#starter-unit').textContent.includes('3 / 3')"),'full EP party');
+  const route=await evaluate(`(async()=>{const {CampaignManager,routeHint}=await import('/src/campaign.js');const {destination}=await import('/src/movement.js');const m=new CampaignManager(JSON.parse(localStorage.getItem('digital-ruins.ep.v1')),()=>{}),e=m.start(),target=e.map.objects.find(o=>o.training);const keys=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'],dirs=[];let p=e.position;for(let i=0;i<30&&p!==target.pos;i++){const h=routeHint(e.map,p,target.pos);if(h.direction===null)break;dirs.push(keys[h.direction]);p=destination(e.map,p,h.direction);}return dirs;})()`);
+  await evaluate("document.querySelector('#launch').click();true");
+  for(const key of route){if(await evaluate("!document.querySelector('#battle').hidden"))break;await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:"+JSON.stringify(key)+",bubbles:true}));true");await delay(160);}
+  await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'full party victory',20000);
+  assert.equal(await evaluate("document.querySelector('#battle-state').textContent"),'VICTORY');
+  await evaluate("document.querySelector('#battle-next').click();true");
+  await until(()=>evaluate("!document.querySelector('#recruitment').hidden && document.querySelectorAll('#recruit-slots button').length===3"),'recruit replacement window');
+  await fitSizes('EP recruit replacement');
+  await evaluate("document.querySelector('#recruit-slots button').click();true");
+  assert.ok(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.ep.v1')).selectedParty[0]!=='aquand' && JSON.parse(localStorage.getItem('digital-ruins.ep.v1')).creatures.includes('aquand')"));
   assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, real autobattle, and 2-cell debug map');
 }finally{
   if(socket)socket.close();

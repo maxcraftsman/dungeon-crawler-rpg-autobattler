@@ -1,6 +1,7 @@
 import active from './data/creatures_level_1.json' with {type:'json'};
 import catalog from './data/creature_catalog.json' with {type:'json'};
 import {rng,int,weighted} from './random.js';
+import {partyCapacity} from './upgrade-manager.js';
 export const RARITY_WEIGHTS=Object.freeze({...catalog.rarity_weights});
 export const ACTIVE_CREATURES=Object.freeze(active.map(c=>Object.freeze({...c})));
 export const ELEMENT_ADVANTAGE=Object.freeze({Light:'Darkness',Darkness:'Water',Water:'Fire',Fire:'Nature',Nature:'Earth',Earth:'Light'});
@@ -30,7 +31,7 @@ export function selectedPartyIds(save){return save.selectedParty??[save.selected
 export function selectedParty(save){return selectedPartyIds(save).map(id=>instantiate(creatureTemplate(id)??STARTER));}
 export function selectedCreature(save){return selectedParty(save)[0];}
 export function selectParty(save,ids,persist){
-  if(!Array.isArray(ids)||ids.length<1||ids.length>6||new Set(ids).size!==ids.length||ids.some(id=>!ownedCreatures(save).includes(id)||!creatureTemplate(id)))return null;
+  if(!Array.isArray(ids)||ids.length<1||ids.length>partyCapacity(save)||new Set(ids).size!==ids.length||ids.some(id=>!ownedCreatures(save).includes(id)||!creatureTemplate(id)))return null;
   const next={...save,creatures:[...ownedCreatures(save)],selectedCreature:ids[0],selectedParty:[...ids]};
   persist(next);return next;
 }

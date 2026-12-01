@@ -5,10 +5,10 @@ import {ACTIVE_CREATURES,creatureTemplate,ownedCreatures} from '../src/creatures
 import {SaveManager,validSave} from '../src/save-manager.js';
 import {Battle,forecastBattle} from '../src/battle.js';
 import {destination} from '../src/movement.js';
-import {purchase} from '../src/upgrade-manager.js';
+import {purchase,partyCapacity,offer} from '../src/upgrade-manager.js';
 
 function setup(seed=42){let saved;const m=new CampaignManager(newCampaign(seed),s=>{assert.ok(validSave(s));assert.ok(validCampaign(s.campaign,ownedCreatures(s)));saved=structuredClone(s);});return {m,saved:()=>saved};}
-function resolve(m){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle)return m.finishBattle();}
+function resolve(m,skip=true){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle){const result=m.finishBattle();if(skip)while(m.exp.pendingRecruits.length)m.resolveRecruit(m.exp.pendingRecruits[0]);return result;}}
 test('EP deterministic starter, isolated and validated save',()=>{
   const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.deepEqual(a.selectedParty,['aquand']);assert.deepEqual(a.creatures,['aquand']);assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
   const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
@@ -52,11 +52,12 @@ test('real campaign bots navigate seeded maps, fight unmodified bosses and can w
   for(let attempt=0;attempt<30&&m.save.campaign.stage<SECTORS.length;attempt++){
     // The bot chooses the strongest owned creatures, no teleportation or stat changes.
     // Spend earned scrap on the same upgrades available to a human player.
+    const capacity=purchase(m.save,'capacity',m.persist);if(capacity)m.save=capacity;
     for(const key of ['medkits','gifts','shields']){const next=buySupply(m.save,key,m.persist);if(next)m.save=next;}
     for(const key of ['fuel','vision']){const next=purchase(m.save,key,m.persist);if(next)m.save=next;}
     const save=m.save,ids=[...save.creatures].sort((a,b)=>{
       const strength=id=>{const u=campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]);return u.max_hp+u.physical_power*2+u.magic_base_damage*u.level+u.initiative;};return strength(b)-strength(a);
-    }).slice(0,6);m.save={...save,selectedParty:ids,selectedCreature:ids[0]};
+    }).slice(0,partyCapacity(save));m.save={...save,selectedParty:ids,selectedCreature:ids[0]};
     for(const core of ids){
       if(m.save.creatures.length<=6)break;
       const donor=m.save.creatures.find(id=>id!=='aquand'&&!ids.includes(id));
@@ -109,7 +110,7 @@ test('same location seed scales enemies from starting formation and freezes leve
 test('recruit level persists both in active formation and full-party reserve',()=>{
   for(const full of [false,true]){
     const {m}=setup(42);
-    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,5).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
+    if(full){m.save.upgrades.capacity=3;const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,5).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
     const e=m.start(),template=ACTIVE_CREATURES.find(t=>!m.save.creatures.includes(t.template_id)&&t.tier==='D');
     const enemy={...campaignUnit(template,4),hp:1,initiative:0,physical_power:0,magic_base_damage:0};
     e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],42);
@@ -135,4 +136,26 @@ test('solo Aquand recruits first ally through real movement and combat on 100 se
     }
     assert.equal(e.party.length,3,'recruitment seed '+seed);assert.equal(m.save.creatures.length,3);
   }
+});
+
+test('vehicle capacity upgrades and legacy migration keep valid selected parties',()=>{
+ const a=newCampaign(42);assert.equal(partyCapacity(a),3);a.scrap=1000;
+ let s=a;for(const [slots,cost] of [[4,80],[5,150],[6,230]]){assert.equal(offer(s,'capacity').cost,cost);s=purchase(s,'capacity',()=>{});assert.equal(partyCapacity(s),slots);assert.ok(validSave(s));}
+ assert.equal(purchase(s,'capacity',()=>{}),null);
+ const extra=ACTIVE_CREATURES.slice(0,5).map(u=>u.template_id);a.creatures.push(...extra);a.selectedParty.push(...extra);
+ assert.equal(validSave(a),false);delete a.upgrades.capacity;assert.ok(validSave(a));assert.equal(partyCapacity(a),6);
+ const storage={getItem:()=>JSON.stringify(a),setItem:()=>{}};
+ assert.equal(new SaveManager(storage,'ep').load().upgrades.capacity,3);
+});
+test('full vehicle queues new recruits, blocks travel, supports replace and skip without losing collection',()=>{
+ const {m,saved}=setup();const extra=ACTIVE_CREATURES.filter(u=>u.tier==='D').slice(0,2).map(u=>u.template_id);
+ m.save.creatures.push(...extra);m.save.selectedParty.push(...extra);
+ const e=m.start();assert.equal(e.unitCapacity,3);
+ const enemies=ACTIVE_CREATURES.filter(u=>u.tier==='D'&&!m.save.creatures.includes(u.template_id)).slice(0,2).map(t=>({...campaignUnit(t,2),hp:1,initiative:0,physical_power:0,magic_base_damage:0}));
+ e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,enemies,42);
+ const result=resolve(m,false);assert.equal(result.status,'VICTORY');assert.equal(e.pendingRecruits.length,2);assert.equal(e.party.length,3);assert.equal(m.move(0),false);assert.equal(m.retreat(),null);
+ const [first,second]=e.pendingRecruits,old=e.party[0].template_id;
+ assert.equal(m.resolveRecruit(second,old),false);assert.equal(m.resolveRecruit(first,'invalid'),false);
+ assert.ok(m.resolveRecruit(first,old));assert.equal(e.party[0].template_id,first);assert.equal(e.party[0].level,2);assert.equal(saved().selectedParty[0],first);assert.ok(saved().creatures.includes(old));
+ assert.ok(m.resolveRecruit(second));assert.equal(e.pendingRecruits.length,0);assert.ok(saved().creatures.includes(second));assert.equal(e.party.length,3);assert.ok(!e.party.some(u=>u.template_id===second));assert.equal(m.resolveRecruit(second),false);
 });

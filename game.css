@@ -112,3 +112,15 @@ body.game-app{position:relative;display:flex;flex-direction:column;gap:8px;width
 .game-app .result dl div{padding:8px 0}
 
 .game-app .exp-grid aside>.panel:last-child{display:flex;flex-direction:column;justify-content:flex-start}.game-app .exp-grid aside>.panel:last-child .dpad{align-self:center;flex-shrink:0}.game-app #minimap{width:160px;height:160px;max-height:160px}
+
+/* Recruitment choice stays inside the same fixed viewport. */
+.game-app #recruitment{display:grid;place-items:center}
+.game-app .recruit-window{width:min(760px,100%);padding:20px;display:grid;gap:12px}
+.game-app .recruit-window h2{margin:0;font-size:20px}
+.game-app .recruit-candidate{padding:12px;background:#173834;border:1px solid var(--accent);border-radius:6px}
+.game-app .recruit-candidate strong{font-size:19px;color:var(--accent)}
+.game-app .recruit-slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.game-app .recruit-slot{min-height:84px;text-align:left;padding:10px;overflow-wrap:anywhere}
+.game-app .recruit-slot strong,.game-app .recruit-slot small{display:block}
+.game-app .recruit-slot small{color:var(--muted);margin-top:5px}
+.game-app #recruit-skip{margin:0}

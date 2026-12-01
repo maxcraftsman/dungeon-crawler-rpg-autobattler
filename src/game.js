@@ -3,7 +3,7 @@ import {ExpeditionManager} from './expedition-manager.js';
 import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
 import {GAME} from './game-config.js';
 import {selectedParty,selectedPartyIds,ownedCreatures,creatureTemplate,selectParty,ACTIVE_CREATURES} from './creatures.js';
-import {stats,offer,purchase} from './upgrade-manager.js';
+import {stats,offer,purchase,partyCapacity,CAPACITY_UPGRADE} from './upgrade-manager.js';
 import {drawField,drawMinimap,visibleMonsterAt} from './game-renderer.js';
 import {physicalDamage,magicDamage} from './battle.js';
 const $=id=>document.getElementById(id);
@@ -60,7 +60,7 @@ showCampTab(campTab);
 function notice(message=''){$('notice').textContent=message;$('notice').hidden=!message;}
 function hideTooltip(){$('monster-tooltip').hidden=true;hoveredMonster=null;}
 let hoveredMonster=null;
-function show(name){hideTooltip();screen=name;for(const id of ['camp','expedition','battle','results'])$(id).hidden=id!==name;}
+function show(name){hideTooltip();screen=name;for(const id of ['camp','expedition','battle','recruitment','results'])$(id).hidden=id!==name;}
 function rows(id,data){
   $(id).replaceChildren(...data.map(([label,value])=>{
     const row=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
@@ -70,28 +70,29 @@ function rows(id,data){
 function camp(){
   show('camp');const save=manager.save,st=stats(save);
   $('camp-scrap').textContent=save.scrap;
-  const ids=ownedCreatures(save),party=classic?selectedParty(save):campaignParty(save),selected=selectedPartyIds(save);
+  const ids=ownedCreatures(save),party=classic?selectedParty(save):campaignParty(save),selected=selectedPartyIds(save),capacity=partyCapacity(save);
+  $('classic-capacity').hidden=!classic;$('party-capacity-help').textContent='Выберите до '+capacity+' существ. Порядок определяет порядок целей.';
   $('owned-count').textContent='В коллекции: '+ids.length+' / '+(ACTIVE_CREATURES.length+1);
   $('active-creature').replaceChildren(...ids.map(id=>{
     const t=classic?creatureTemplate(id):campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]),option=document.createElement('option');option.value=id;option.textContent=t.name+' · '+t.tier+' · '+t.element+(classic?'':' · Lv.'+t.level);option.selected=selected.includes(id);return option;
   }));
   $('active-creature').disabled=sm.blocked;
-  $('starter-unit').textContent='Отряд '+party.length+' / 6: '+party.map((u,i)=>(i+1)+'. '+u.name).join(' · ');
+  $('starter-unit').textContent='Отряд '+party.length+' / '+capacity+': '+party.map((u,i)=>(i+1)+'. '+u.name).join(' · ');
   $('owned-creatures').replaceChildren(...ids.map(id=>{
     const t=classic?creatureTemplate(id):campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]),btn=document.createElement('button');
-    btn.type='button';btn.className='owned-unit';btn.setAttribute('aria-pressed',String(selected.includes(id)));btn.disabled=sm.blocked||(!selected.includes(id)&&selected.length===6)||(selected.includes(id)&&selected.length===1);
+    btn.type='button';btn.className='owned-unit';btn.setAttribute('aria-pressed',String(selected.includes(id)));btn.disabled=sm.blocked||(!selected.includes(id)&&selected.length>=capacity)||(selected.includes(id)&&selected.length===1);
     const name=document.createElement('strong'),meta=document.createElement('small');
     name.textContent=t.name;meta.textContent=t.tier+' · '+t.element+' · HP '+t.max_hp+' · MP '+t.max_mp+(classic?'':' · Lv.'+t.level+' '+t.stage);
     btn.append(name,meta);btn.addEventListener('click',()=>chooseCreature(id));return btn;
   }));
   $('creature-list').replaceChildren(...ACTIVE_CREATURES.map(u=>{const el=document.createElement('div');el.textContent=u.name+' · '+u.tier+' · '+u.element+' · HP '+u.max_hp+' · MP '+u.max_mp+' · '+u.magic_ability;return el;}));
-  rows('van-stats',[['Fuel capacity',st.fuelCapacity],['Vision radius',st.visionRadius],['Состав отряда',party.length+' / 6'],['Экспедиций',save.completed]]);
+  rows('van-stats',[['Fuel capacity',st.fuelCapacity],['Vision radius',st.visionRadius],['Состав отряда',party.length+' / '+capacity],['Экспедиций',save.completed]]);
   $('launch').disabled=sm.blocked||(!classic&&save.campaign.stage===SECTORS.length);
   if(!classic)campaignCamp();
-  $('upgrades').replaceChildren(...Object.entries(GAME.upgrades).map(([key,branch])=>{
+  $('upgrades').replaceChildren(...Object.entries(classic?GAME.upgrades:{capacity:CAPACITY_UPGRADE,...GAME.upgrades}).map(([key,branch])=>{
     const item=offer(save,key),row=document.createElement('div'),info=document.createElement('div'),name=document.createElement('strong'),detail=document.createElement('p'),btn=document.createElement('button');
     row.className='upgrade';name.textContent=branch.label+' · L'+item.level;detail.className='muted';detail.textContent=item.next===null?'Максимальный уровень':item.value+' → '+item.next;
-    btn.textContent=item.cost===null?'MAX':item.cost+' Scrap';btn.disabled=sm.blocked||item.cost===null||save.scrap<item.cost;
+    btn.dataset.upgrade=key;btn.textContent=item.cost===null?'MAX':item.cost+' Scrap';btn.disabled=sm.blocked||item.cost===null||save.scrap<item.cost;
     btn.addEventListener('click',()=>{try{const next=purchase(manager.save,key,s=>sm.write(s));if(next){manager.save=next;camp();}}catch(e){notice(e.message);}});
     info.append(name,detail);row.append(info,btn);return row;
   }));
@@ -134,7 +135,7 @@ $('fusion-submit').onclick=()=>{
 function applyParty(ids){
   try{
     const next=selectParty(manager.save,ids,s=>sm.write(s));
-    if(next){manager.save=next;notice();}else notice('Выберите от 1 до 6 разных существ из коллекции.');
+    if(next){manager.save=next;notice();}else notice('Выберите от 1 до '+partyCapacity(manager.save)+' разных существ из коллекции.');
     camp();
   }catch(e){notice(e.message);camp();}
 }
@@ -162,7 +163,7 @@ function hud(){
   $('fuel-bar').setAttribute('aria-valuetext',e.fuel+' / '+e.fuelCapacity+(overflow?' (+'+(e.fuel-e.fuelCapacity)+' сверх номинала)':''));
   $('exp-info').textContent='SEED '+e.map.seed+(classic?' · FLOOR '+e.floor:' · Враги Lv.'+levelRange(e.enemyLevels)+' · Страж Lv.'+e.enemyLevels.bossLevel)+' · '+e.map.width+' × '+e.map.height;
   renderPartyHud(e.party);
-  rows('loot',[['Отряд',e.party.filter(u=>u.hp>0).length+' живых / '+e.party.length+' · макс. 6'],['Победы',e.wins],['Новые существа',e.recruited],['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
+  rows('loot',[['Отряд',e.party.filter(u=>u.hp>0).length+' живых / '+e.party.length+' · макс. '+(e.unitCapacity??6)],['Победы',e.wins],['Новые существа',e.recruited],['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
   $('retry-save').hidden=(e.fuel>0&&!e.endReason)||e.status!=='ACTIVE';
   if(!classic){const target=manager.trainingTarget(),hint=routeHint(e.map,e.position,target?.pos??e.map.exit);$('field-tools-info').textContent='Сектор '+(e.campaignStage+1)+' / '+SECTORS.length+' · '+SECTORS[e.campaignStage].name+(target?' · Союзник: ':' · Выход: ')+(hint?(['↑','→','↓','←'][hint.direction]??'здесь')+' / '+hint.steps+' шагов':'нет маршрута')+' · Защита: '+e.shields+' · Приманки: '+e.gifts;$('repair').textContent='Ремонт ('+e.medkits+')';$('repair').disabled=e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp)||!!e.endReason;$('retreat').disabled=!!e.endReason;}
 }
@@ -237,7 +238,7 @@ function showTooltip(event){
       }
     }
     const newIds=[...new Set(enemies.map(u=>u.template_id))].filter(id=>!ownedCreatures(manager.save).includes(id));
-    stats.push([classic?'Новых видов при победе':'Новых видов (A/S требуют приманку)',monster.boss?0:newIds.length],['Свободных мест в отряде',6-players.length]);
+    stats.push([classic?'Новых видов при победе':'Новых видов (A/S требуют приманку)',monster.boss?0:newIds.length],['Свободных мест в отряде',(e.unitCapacity??6)-players.length]);
     for(const [k,v] of stats){const row=document.createElement('div'),label=document.createElement('span'),value=document.createElement('b');label.textContent=k;value.textContent=v;row.append(label,value);detail.append(row);}
     const note=document.createElement('p');note.className='muted';note.textContent='При текущих HP/MP и автоматической тактике. Ручные команды или другой бой изменят прогноз.';
     tip.replaceChildren(title,meta,outcome,detail,note);hoveredMonster=monster;
@@ -305,13 +306,32 @@ function showBattle(){
   if(rare){paused=true;$('battle-pause').textContent='Автобой';$('battle-step').disabled=false;$('battle-summary').textContent='Редкий вид! Используйте приманку до победы, затем возобновите бой.';}
   else battleTimer=setTimeout(tick,classic?rules.battleActionMs:450);
 }
+function resumeAfterRecruit(message){
+  const e=manager.exp;
+  if(e.pendingRecruits?.length){showRecruitment();return;}
+  if(e.battle){showBattle();return;}
+  show('expedition');$('message').textContent=message;render();
+}
+function showRecruitment(){
+  const e=manager.exp,id=e.pendingRecruits[0],c=manager.save.campaign,unit=campaignUnit(creatureTemplate(id),levelFor(c.xp[id]),c.fusion[id]);
+  show('recruitment');
+  $('recruit-info').textContent='Вместимость машины: '+e.party.length+' / '+e.unitCapacity+' · Кандидатов: '+e.pendingRecruits.length;
+  const describe=u=>u.tier+' · '+u.element+' · Lv.'+u.level+' · HP '+u.hp+'/'+u.max_hp+' · MP '+u.mp+'/'+u.max_mp+' · INIT '+u.initiative+' · ATK '+physicalDamage(u);
+  $('recruit-candidate').replaceChildren();
+  const name=document.createElement('strong'),meta=document.createElement('p');name.textContent=unit.name;meta.textContent=describe(unit);$('recruit-candidate').append(name,meta);
+  const choose=replaceId=>{try{if(manager.resolveRecruit(id,replaceId)){notice();resumeAfterRecruit(replaceId?'В отряд принят '+unit.name+'.':'Существо сохранено в коллекции.');}}catch(error){notice(error.message);}};
+  $('recruit-slots').replaceChildren(...e.party.map((u,i)=>{
+    const btn=document.createElement('button'),title=document.createElement('strong'),detail=document.createElement('small');
+    btn.className='recruit-slot';title.textContent=(i+1)+'. '+u.name;detail.textContent=describe(u);btn.append(title,detail);btn.onclick=()=>choose(u.template_id);return btn;
+  }));
+  $('recruit-skip').onclick=()=>choose(null);$('recruit-skip').focus({preventScroll:true});
+}
 $('battle-next').addEventListener('click',()=>{
   try{
     const result=manager.finishBattle();if(!result)return;
     const e=manager.exp;
     if(e.status==='COMPLETED'){results(manager.save.lastResult);return;}
-    if(e.battle){showBattle();return;}
-    show('expedition');$('message').textContent='Победа. '+(result.capturedIds.length?'Новых видов: '+result.capturedIds.length+'. ':'')+(result.joined.length?'В отряд: '+result.joined.map(id=>creatureTemplate(id).name).join(', ')+'. ':'')+'HP/MP выживших восстановлены.';render();
+    resumeAfterRecruit('Победа. '+(result.capturedIds.length?'Новых видов: '+result.capturedIds.length+'. ':'')+(result.joined.length?'В отряд: '+result.joined.map(id=>creatureTemplate(id).name).join(', ')+'. ':'')+'HP/MP выживших восстановлены.');
   }catch(error){notice(error.message);if(manager.exp.battle){$('battle-summary').textContent='Не удалось сохранить существо. Повторите сохранение.';$('battle-next').hidden=false;}else{show('expedition');render();}}
 });
 const keys={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3};

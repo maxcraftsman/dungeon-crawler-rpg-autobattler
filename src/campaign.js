@@ -5,6 +5,7 @@ import {ACTIVE_CREATURES,RARITY_WEIGHTS,creatureTemplate,instantiate,ownedCreatu
 import {rng,int,shuffle,newSeed,weighted} from './random.js';
 import {destination} from './movement.js';
 import {reachable} from './event-placer.js';
+import {partyCapacity,capacityRank} from './upgrade-manager.js';
 
 export const SECTORS=Object.freeze([
   {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],count:1,guards:1,reward:90},
@@ -19,7 +20,8 @@ export const SUPPLIES=Object.freeze({gifts:{name:'Приманки',cost:65,base
 export function newCampaign(seed=newSeed(),best=null){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
   const ids=['aquand'];
-  return {...freshSave(),scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
+  const fresh=freshSave();
+  return {...fresh,upgrades:{...fresh.upgrades,capacity:0},scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
 }
 export function validCampaign(c,ids){
   const n=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
@@ -124,32 +126,50 @@ export function routeHint(map,start,target=map.exit){
   }return null;
 }
 export class CampaignManager extends ExpeditionManager{
-  constructor(save,persist){super(save,persist,CAMPAIGN_RULES);}
+  constructor(save,persist){super({...save,upgrades:{...save.upgrades,capacity:capacityRank(save)}},persist,CAMPAIGN_RULES);}
   start(_ignored,config=CAMPAIGN_MAP){
     const c=this.save.campaign;if(c.stage>=SECTORS.length)throw Error('Кампания завершена. Начните новый забег.');
-    const party=campaignParty(this.save),profile=enemyLevelProfile(party,c.stage);
+    const party=campaignParty(this.save),capacity=partyCapacity(this.save);if(party.length>capacity)throw Error('Отряд превышает вместимость машины.');
+    const profile=enemyLevelProfile(party,c.stage);
     const e=super.start(sectorSeed(c.rootSeed,c.stage,this.save.completed),config);
-    e.campaignStage=c.stage;e.party=party;e.enemyLevels=profile;e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
+    e.campaignStage=c.stage;e.party=party;e.unitCapacity=capacity;e.pendingRecruits=[];e.enemyLevels=profile;e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
     for(const k of Object.keys(SUPPLIES))e[k]=supplyOffer(this.save,k).count;
     prepareSector(e.map,c.stage,profile);this.checkEncounter();return e;
   }
   trainingTarget(){
-    const e=this.exp;if(!e||e.campaignStage!==0||e.party.length>=3)return null;
+    const e=this.exp;if(!e||e.campaignStage!==0||e.party.length>=Math.min(3,e.unitCapacity))return null;
     return e.map.objects.find(o=>o.training&&!o.collected&&!ownedCreatures(this.save).includes(o.creature.template_id))??null;
   }
-  checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}
+  checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined||e.pendingRecruits.length)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}
+  move(dir){return this.exp?.pendingRecruits.length?false:super.move(dir);}
+  interact(){return this.exp?.pendingRecruits.length?false:super.interact();}
+  // Process only the next newly captured creature; the others remain queued.
+  resolveRecruit(id,replaceId=null){
+    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.pendingRecruits[0]!==id)return false;
+    if(replaceId!==null){
+      const index=e.party.findIndex(u=>u.template_id===replaceId);
+      if(index<0||e.party.some(u=>u.template_id===id)||!ownedCreatures(this.save).includes(id))return false;
+      const party=[...e.party],c=this.save.campaign;
+      party[index]=campaignUnit(creatureTemplate(id),levelFor(c.xp[id]),c.fusion[id]);
+      const selectedParty=party.map(u=>u.template_id),next={...this.save,selectedParty,selectedCreature:selectedParty[0]};
+      this.persist(next);this.save=next;e.party=party;
+    }
+    e.pendingRecruits.shift();
+    if(!e.pendingRecruits.length)this.checkEncounter();
+    return true;
+  }
   gift(){
     const e=this.exp;if(!e?.battle||e.battle.status!=='ACTIVE'||e.gifted||e.gifts<=0||e.encounter.boss)return false;
     e.gifts--;e.gifted=true;return true;
   }
   repair(){
-    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.endReason||e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp))return false;
+    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.endReason||e.pendingRecruits.length||e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp))return false;
     e.medkits--;for(const u of e.party)u.hp=u.hp===0?Math.ceil(u.max_hp*.35):Math.min(u.max_hp,u.hp+Math.ceil(u.max_hp*.5));return true;
   }
-  retreat(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle)return null;e.endReason??='Возвращение в лагерь';return this.complete();}
+  retreat(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.pendingRecruits.length)return null;e.endReason??='Возвращение в лагерь';return this.complete();}
   finishBattle(){
     const e=this.exp,b=e?.battle;if(!b||b.status==='ACTIVE')return null;
-    const result=b.finish(),party=result.players,capturedIds=[],joined=[];
+    const result=b.finish(),party=result.players,capturedIds=[],joined=[],overflow=[];
     if(result.status==='VICTORY'){
       const c=this.save.campaign,owned=new Set(ownedCreatures(this.save)),xp={...c.xp},boss=e.encounter.boss;
       for(const u of party)if(u.hp>0){
@@ -162,20 +182,20 @@ export class CampaignManager extends ExpeditionManager{
         owned.add(id);capturedIds.push(id);
         // Keep the captured creature's generated level even when sent directly to the collection.
         const level=clampLevel(enemy.level);xp[id]=(level-1)*3;
-        if(party.length<6){party.push(campaignUnit(creatureTemplate(id),level));joined.push(id);}
+        if(party.length<e.unitCapacity){party.push(campaignUnit(creatureTemplate(id),level));joined.push(id);}else overflow.push(id);
       }
-      const selectedParty=[...selectedPartyIds(this.save)];for(const id of joined)if(selectedParty.length<6&&!selectedParty.includes(id))selectedParty.push(id);
+      const selectedParty=party.map(u=>u.template_id);
       const next={...this.save,creatures:[...owned],selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp}};
       this.persist(next);this.save=next;
       e.encounter.collected=true;e.wins++;e.recruited+=capturedIds.length;e.scrap+=boss?SECTORS[e.campaignStage].reward:20+e.campaignStage*8;
       if(boss){e.bossCleared=true;e.endReason=e.campaignStage===SECTORS.length-1?'Победа! Нуль-реактор отключён.':'Сектор очищен: '+SECTORS[e.campaignStage].name;}
     }else e.endReason='Поражение в бою — эвакуация';
-    e.party=party;e.battle=null;e.encounter=null;
+    e.party=party;e.pendingRecruits=overflow;e.battle=null;e.encounter=null;
     if(e.endReason)this.complete();else this.checkEncounter();
-    return {...result,players:party,captured:capturedIds.length>0,capturedIds,joined};
+    return {...result,players:party,captured:capturedIds.length>0,capturedIds,joined,overflow};
   }
   complete(){
-    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||(e.fuel>0&&!e.endReason))return null;
+    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.pendingRecruits.length||(e.fuel>0&&!e.endReason))return null;
     if(this.save.completed>=e.id){e.status='COMPLETED';return this.save.lastResult;}
     const c=this.save.campaign,stage=c.stage+(e.bossCleared?1:0),elapsed=c.elapsed+Math.max(0,Date.now()-e.startedAt);
     const campaign={...c,stage,elapsed,steps:c.steps+e.steps,wins:c.wins+e.wins,best:stage===SECTORS.length?Math.min(c.best??Infinity,elapsed):c.best};
