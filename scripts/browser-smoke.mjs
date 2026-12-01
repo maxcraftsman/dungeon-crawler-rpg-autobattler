@@ -56,7 +56,7 @@ try{
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);
     return r.result.value;
   }
-  await send('Page.navigate',{url:base},sessionId);
+  await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#camp-scrap')?.textContent==='0' && document.querySelectorAll('#upgrades button').length===2"),'camp');
   await evaluate("document.querySelector('#exp-seed').value='123';document.querySelector('#launch').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden && document.querySelector('#fuel-number').textContent==='200 / 200'"),'expedition');
@@ -145,7 +145,7 @@ try{
   })()`);
   assert.ok(scenario,'A winning encounter with a preview must exist');
   await evaluate("localStorage.clear();true");
-  await send('Page.navigate',{url:base},sessionId);
+  await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#active-creature')?.options.length===1"),'starter collection');
   await evaluate("document.querySelector('#exp-seed').value="+JSON.stringify(String(scenario.seed))+";document.querySelector('#launch').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden"),'capture expedition');
@@ -164,15 +164,15 @@ try{
   await evaluate("document.querySelector('#battle-next').click();true");
   assert.ok(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.save.v1')).creatures.includes("+JSON.stringify(scenario.id)+")"));
   assert.ok(await evaluate("(!document.querySelector('#expedition').hidden && document.querySelectorAll('#exp-party .party-hud-unit').length===2)||(!document.querySelector('#battle').hidden && document.querySelectorAll('#battle-player .fighter-unit').length===2)"));
-  await send('Page.navigate',{url:base},sessionId);
+  await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#active-creature')?.options.length===2"),'captured collection reload');
   await evaluate("document.querySelector('#active-creature').value="+JSON.stringify(scenario.id)+";document.querySelector('#active-creature').dispatchEvent(new Event('change'));true");
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.save.v1')).selectedCreature"),scenario.id);
-  await send('Page.navigate',{url:base},sessionId);
+  await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#active-creature')?.value==="+JSON.stringify(scenario.id)),'saved selection');
   await evaluate("Array.from(document.querySelectorAll('#active-creature option')).forEach(o=>o.selected=true);document.querySelector('#active-creature').dispatchEvent(new Event('change'));true");
   assert.equal(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.save.v1')).selectedParty.length"),2);
-  await send('Page.navigate',{url:base},sessionId);
+  await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#active-creature')?.selectedOptions.length===2"),'saved two-creature party');
   await evaluate("document.querySelector('#exp-seed').value='123';document.querySelector('#launch').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden && document.querySelectorAll('#exp-party .party-hud-unit').length===2"),'two-member expedition');
@@ -180,6 +180,11 @@ try{
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID'"),'debug lab');
   await evaluate("document.querySelector('#seed').value='123';document.querySelector('#corridor-width').value='2';document.querySelector('#form').requestSubmit();true");
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID' && document.querySelector('#subtitle').textContent.includes('123')"),'wide corridor lab');
+  await send('Page.navigate',{url:base},sessionId);
+  await until(()=>evaluate("!document.querySelector('#campaign-panel').hidden && document.querySelectorAll('#active-creature option').length===3"),'EP campaign camp');
+  await evaluate("document.querySelector('#launch').click();true");
+  await until(()=>evaluate("!document.querySelector('#expedition').hidden && document.querySelector('#field-tools-info').textContent.includes('Сектор 1 / 5')"),'EP campaign expedition');
+  assert.ok(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.ep.v1')).campaign.stage===0"));
   assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, real autobattle, and 2-cell debug map');
 }finally{
   if(socket)socket.close();

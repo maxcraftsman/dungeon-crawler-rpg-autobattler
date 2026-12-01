@@ -1,0 +1,19 @@
+# EP — Operation Null Reactor
+
+Experimental, self-contained finite campaign using Digital Ruins' existing canvas, dungeon generator, 50 active creatures, deterministic battle engine and save infrastructure. The original infinite sandbox remains available at /?classic=1, with its original save key. EP uses digital-ruins.ep.v1 and is the default entry point.
+
+## Loop
+Five seeded sectors. Each starts at base camp, with full HP/MP, fuel and consumables. A gold-marked guardian at the exit ends the sector upon victory and advances the campaign. Ordinary encounters, fuel, scrap, artifacts and traps are distributed through reachable room cells. Every battle awards XP to survivors; every three XP gives a level, capped at six, with evolution labels at levels three and five. New species D/C/B are recruited automatically; A/S require a gift during the encounter. Guardians cannot be recruited. Up to six selected creatures, recruits fill free slots. Defeat, fuel depletion and voluntary extraction retain loot and XP; the sector can be retried on a deterministic alternate map.
+
+At camp, improve tank and vision, permanently increase the consumables issued per expedition, choose formation and fuse two creatures. Fusion consumes the donor, buffs the core and inherits its last donor's elemental spell. Aquand cannot be consumed. Repair kits heal living creatures by 50% and revive defeated creatures at 35%. Fuel traps cost 12–24 fuel unless a shield charge is available. The final guardian unlocks a victory screen and a new campaign. New game accepts a seed and retains best expedition time.
+
+## Controls
+WASD/arrows, E for secret doors, mouse hover for auto-battle forecast, route scanner showing next direction and distance. Auto combat is default; pause and single-action step, target-lowest, force physical, force magic or guard stance are optional. Guard reduces outgoing physical damage to 65% and incoming damage to 60%. Speed x4 is optional.
+
+## Pacing
+Target: about 30 minutes for an attentive first successful run, five 32x32 domains, roughly 5–9 regular encounters per domain plus a guardian; most are optional. 85 ms movement animation, 160 ms combat action delay. The target is a design estimate, not a measured human playthrough. Retries may exceed it. The recorded time counts completed expeditions, not camp or offline time. No hard real-time limit. Original art, creature names and world rather than copyrighted Digimon assets. This is a compressed adaptation, not a faithful reproduction of all systems in Digimon World 2. Known limitations: no mid-expedition resume, no individual command queues, no multi-floor domain or animation assets beyond the existing canvas, no music. Automated tests include an actual seeded route/combat bot; human playtesting remains required.
+
+## Run
+npm start
+npm test
+npm run test:browser

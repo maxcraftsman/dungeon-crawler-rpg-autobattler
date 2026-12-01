@@ -1,0 +1,143 @@
+import {ExpeditionManager} from './expedition-manager.js';
+import {GAME} from './game-config.js';
+import {freshSave} from './save-manager.js';
+import {ACTIVE_CREATURES,creatureTemplate,instantiate,ownedCreatures,selectedPartyIds} from './creatures.js';
+import {rng,int,shuffle,newSeed} from './random.js';
+import {destination} from './movement.js';
+import {reachable} from './event-placer.js';
+
+export const SECTORS=Object.freeze([
+  {name:'Затопленный архив',boss:'Страж архива',level:1,count:1,guards:1,reward:90},
+  {name:'Лес сигнала',boss:'Терновый регент',level:1,count:2,guards:2,reward:140},
+  {name:'Кузница эха',boss:'Железный колосс',level:2,count:3,guards:3,reward:200},
+  {name:'Пустошь зеркал',boss:'Владыка отражений',level:2,count:4,guards:4,reward:270},
+  {name:'Нуль-реактор',boss:'Нуль-архонт',level:3,count:5,guards:5,reward:400}
+]);
+export const CAMPAIGN_RULES=Object.freeze({...GAME,movementMs:85,battleActionMs:160,objectDensity:.10,fuelAmount:[20,40],scrapAmount:[15,35]});
+export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:7,minRoomSize:3,maxRoomSize:8});
+export const SUPPLIES=Object.freeze({gifts:{name:'Приманки',cost:65,base:2,max:3},medkits:{name:'Ремкомплекты',cost:80,base:1,max:3},shields:{name:'Защита от ловушек',cost:60,base:1,max:2}});
+export function newCampaign(seed=newSeed(),best=null){
+  if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
+  const r=rng(seed),pool=shuffle(ACTIVE_CREATURES.filter(u=>['D','C'].includes(u.tier)),r);
+  const ids=['aquand',pool[0].template_id,pool[1].template_id];
+  return {...freshSave(),scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:ids,campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
+}
+export function validCampaign(c,ids){
+  const n=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
+  if(!c||!n(c.rootSeed,1,4294967295)||!n(c.stage,0,SECTORS.length)||!n(c.elapsed,0,Number.MAX_SAFE_INTEGER)||!n(c.steps,0,Number.MAX_SAFE_INTEGER)||!n(c.wins,0,Number.MAX_SAFE_INTEGER))return false;
+  if(!c.xp||!c.fusion||!c.supplies||!Object.entries(c.xp).every(([id,x])=>ids.includes(id)&&n(x,0,15)))return false;
+  if(!Object.entries(c.fusion).every(([id,x])=>ids.includes(id)&&n(x?.count,1,2)&&creatureTemplate(x.donor)))return false;
+  return Object.entries(SUPPLIES).every(([k,s])=>n(c.supplies[k],0,s.max))&&(c.best===null||n(c.best,0,Number.MAX_SAFE_INTEGER));
+}
+export function levelFor(xp=0){return Math.min(6,1+Math.floor(xp/3));}
+export function campaignUnit(template,level=1,fusion=null){
+  const unit=instantiate(template),growth=level-1,bonus=fusion?.count??0;
+  const max_hp=unit.max_hp+growth*4+bonus*5,max_mp=unit.max_mp+growth*3+bonus*2;
+  const donor=fusion&&creatureTemplate(fusion.donor);
+  return {...unit,level,max_hp,hp:max_hp,max_mp,mp:max_mp,physical_power:unit.physical_power+growth+bonus*2,magic_mp_cost:Math.min(max_mp,6+growth),initiative:unit.initiative+Math.floor(growth/2)+bonus,
+    stage:level>=5?'ASCENDED':level>=3?'EVOLVED':'BABY',
+    ...(donor?{inheritedSpell:{element:donor.element,ability:donor.magic_ability,base:donor.magic_base_damage}}:{})};
+}
+export function campaignParty(save){return selectedPartyIds(save).map(id=>campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]));}
+export function supplyOffer(save,key){const spec=SUPPLIES[key];if(!spec)return null;const rank=save.campaign.supplies[key];return {count:spec.base+rank,cost:rank<spec.max?spec.cost*(rank+1):null};}
+export function buySupply(save,key,persist){
+  const offer=supplyOffer(save,key);if(!offer||offer.cost===null||save.scrap<offer.cost)return null;
+  const next={...save,scrap:save.scrap-offer.cost,campaign:{...save.campaign,supplies:{...save.campaign.supplies,[key]:save.campaign.supplies[key]+1}}};persist(next);return next;
+}
+export function fuse(save,core,donor,persist){
+  const c=save.campaign,owned=ownedCreatures(save),count=c.fusion[core]?.count??0,cost=75*(count+1);
+  if(core===donor||donor==='aquand'||!owned.includes(core)||!owned.includes(donor)||count>=2||levelFor(c.xp[core])<2||save.scrap<cost)return null;
+  const creatures=owned.filter(id=>id!==donor),selectedParty=selectedPartyIds(save).filter(id=>id!==donor);
+  if(!selectedParty.length)selectedParty.push(core);
+  const xp={...c.xp},fusion={...c.fusion,[core]:{count:count+1,donor}};delete xp[donor];delete fusion[donor];
+  const next={...save,scrap:save.scrap-cost,creatures,selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp,fusion}};persist(next);return next;
+}
+function sectorSeed(root,stage,attempt){return ((root^Math.imul(stage+1,0x9e3779b9)^Math.imul(attempt+1,0x85ebca6b))>>>0)||1;}
+function enemiesFor(r,stage,count,boss=false){
+  const spec=SECTORS[stage],pool=ACTIVE_CREATURES.filter(t=>stage===0?['D','C'].includes(t.tier):stage===1?t.tier!=='S':true);
+  return Array.from({length:count},(_,i)=>{
+    const template=pool[int(r,0,pool.length-1)],unit=campaignUnit(template,spec.level);
+    if(!boss)return unit;
+    const bonus=i===0?5+stage*3:stage+1,max_hp=unit.max_hp+bonus;
+    return {...unit,name:i===0?spec.boss:unit.name,max_hp,hp:max_hp,physical_power:unit.physical_power+(i===0?stage:0),boss:true};
+  });
+}
+export function prepareSector(map,stage){
+  const spec=SECTORS[stage],r=rng(map.attemptSeed^0xe91721d5),seen=reachable(map);
+  const objects=map.objects.filter(o=>o.type!=='MONSTER'),occupied=new Set(objects.map(o=>o.pos));
+  const candidates=shuffle([...seen].filter(p=>map.tiles[p]===2&&p!==map.start&&p!==map.exit&&!occupied.has(p)&&[0,1,2,3].every(d=>destination(map,map.start,d)!==p)),r);
+  const monsterCount=Math.min(candidates.length,5+stage);
+  for(let i=0;i<monsterCount;i++){
+    const p=candidates.pop(),count=stage===0?1:int(r,Math.max(1,spec.count-1),spec.count),creatures=enemiesFor(r,stage,count);
+    objects.push({id:map.seed+':'+p,pos:p,type:'MONSTER',collected:false,creatures,creature:creatures[0]});
+  }
+  for(let i=0;i<Math.min(candidates.length,2+stage);i++){
+    const p=candidates.pop();objects.push({id:map.seed+':'+p,pos:p,type:'TRAP',collected:false,amount:12+stage*3});
+  }
+  const boss=enemiesFor(r,stage,spec.guards,true);
+  objects.push({id:map.seed+':boss',pos:map.exit,type:'MONSTER',collected:false,boss:true,creatures:boss,creature:boss[0]});
+  map.objects=objects;return map;
+}
+export function routeHint(map,start,target=map.exit){
+  if(start===target)return {direction:null,steps:0};
+  const seen=new Set([start]),queue=[{pos:start,direction:null,steps:0}];
+  for(let i=0;i<queue.length;i++)for(let d=0;d<4;d++){
+    const q=queue[i],pos=destination(map,q.pos,d);if(pos===null||seen.has(pos))continue;
+    const entry={pos,direction:q.direction??d,steps:q.steps+1};if(pos===target)return entry;seen.add(pos);queue.push(entry);
+  }return null;
+}
+export class CampaignManager extends ExpeditionManager{
+  constructor(save,persist){super(save,persist,CAMPAIGN_RULES);}
+  start(_ignored,config=CAMPAIGN_MAP){
+    const c=this.save.campaign;if(c.stage>=SECTORS.length)throw Error('Кампания завершена. Начните новый забег.');
+    const e=super.start(sectorSeed(c.rootSeed,c.stage,this.save.completed),config);
+    e.campaignStage=c.stage;e.party=campaignParty(this.save);e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
+    for(const k of Object.keys(SUPPLIES))e[k]=supplyOffer(this.save,k).count;
+    prepareSector(e.map,c.stage);this.checkEncounter();return e;
+  }
+  checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}
+  gift(){
+    const e=this.exp;if(!e?.battle||e.battle.status!=='ACTIVE'||e.gifted||e.gifts<=0||e.encounter.boss)return false;
+    e.gifts--;e.gifted=true;return true;
+  }
+  repair(){
+    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.endReason||e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp))return false;
+    e.medkits--;for(const u of e.party)u.hp=u.hp===0?Math.ceil(u.max_hp*.35):Math.min(u.max_hp,u.hp+Math.ceil(u.max_hp*.5));return true;
+  }
+  retreat(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle)return null;e.endReason??='Возвращение в лагерь';return this.complete();}
+  finishBattle(){
+    const e=this.exp,b=e?.battle;if(!b||b.status==='ACTIVE')return null;
+    const result=b.finish(),party=result.players,capturedIds=[],joined=[];
+    if(result.status==='VICTORY'){
+      const c=this.save.campaign,owned=new Set(ownedCreatures(this.save)),xp={...c.xp},boss=e.encounter.boss;
+      for(const u of party)if(u.hp>0){
+        xp[u.template_id]=Math.min(15,(xp[u.template_id]??0)+(boss?3:1));
+        const grown=campaignUnit(creatureTemplate(u.template_id),levelFor(xp[u.template_id]),c.fusion[u.template_id]);
+        const missing=u.max_hp-u.hp;Object.assign(u,grown);u.hp=Math.max(1,u.max_hp-missing);
+      }
+      if(!boss)for(const enemy of result.enemies){
+        const id=enemy.template_id;if(owned.has(id)||(!e.gifted&&['A','S'].includes(enemy.tier)))continue;
+        owned.add(id);capturedIds.push(id);
+        if(party.length<6){party.push(campaignUnit(creatureTemplate(id),Math.max(1,SECTORS[e.campaignStage].level-1)));xp[id]=(party.at(-1).level-1)*3;joined.push(id);}
+      }
+      const selectedParty=[...selectedPartyIds(this.save)];for(const id of joined)if(selectedParty.length<6&&!selectedParty.includes(id))selectedParty.push(id);
+      const next={...this.save,creatures:[...owned],selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp}};
+      this.persist(next);this.save=next;
+      e.encounter.collected=true;e.wins++;e.recruited+=capturedIds.length;e.scrap+=boss?SECTORS[e.campaignStage].reward:20+e.campaignStage*8;
+      if(boss){e.bossCleared=true;e.endReason=e.campaignStage===SECTORS.length-1?'Победа! Нуль-реактор отключён.':'Сектор очищен: '+SECTORS[e.campaignStage].name;}
+    }else e.endReason='Поражение в бою — эвакуация';
+    e.party=party;e.battle=null;e.encounter=null;
+    if(e.endReason)this.complete();else this.checkEncounter();
+    return {...result,players:party,captured:capturedIds.length>0,capturedIds,joined};
+  }
+  complete(){
+    const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||(e.fuel>0&&!e.endReason))return null;
+    if(this.save.completed>=e.id){e.status='COMPLETED';return this.save.lastResult;}
+    const c=this.save.campaign,stage=c.stage+(e.bossCleared?1:0),elapsed=c.elapsed+Math.max(0,Date.now()-e.startedAt);
+    const campaign={...c,stage,elapsed,steps:c.steps+e.steps,wins:c.wins+e.wins,best:stage===SECTORS.length?Math.min(c.best??Infinity,elapsed):c.best};
+    const result={id:e.id,reason:e.endReason??'Топливо закончилось — эвакуация',scrap:e.scrap,fuelFound:e.fuelFound,artifacts:e.artifacts.length,explored:e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0),steps:e.steps,seed:e.seed,floor:e.floor,wins:e.wins,recruited:e.recruited,balance:this.save.scrap+e.scrap,stage,won:stage===SECTORS.length};
+    const artifacts=[...new Map([...this.save.artifacts,...e.artifacts].map(a=>[a.id,a])).values()];
+    const next={...this.save,scrap:result.balance,artifacts,completed:e.id,lastResult:result,campaign};
+    this.persist(next);this.save=next;e.status='COMPLETED';e.scrap=0;e.artifacts=[];return result;
+  }
+}

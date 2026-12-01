@@ -6,11 +6,12 @@ export function physicalDamage(unit,itemBonus=0){
 export function magicDamage(unit,target,itemBonus=0){
   return Math.max(0,Math.ceil((unit.level/2*unit.magic_base_damage+itemBonus)*elementMultiplier(unit.element,target.element)));
 }
-export function chooseAction(unit,target){
-  const physical=physicalDamage(unit),magic=magicDamage(unit,target);
-  return unit.mp>=unit.magic_mp_cost&&magic>physical
-    ? {kind:'MAGIC',ability:unit.magic_ability,damage:magic,cost:unit.magic_mp_cost}
-    : {kind:'PHYSICAL',ability:unit.physical_ability,damage:physical,cost:0};
+export function chooseAction(unit,target,policy='auto'){
+  const physical={kind:'PHYSICAL',ability:unit.physical_ability,damage:physicalDamage(unit),cost:0};
+  let magic={kind:'MAGIC',ability:unit.magic_ability,damage:magicDamage(unit,target),cost:unit.magic_mp_cost};
+  if(unit.inheritedSpell){const s=unit.inheritedSpell,damage=Math.ceil(unit.level/2*s.base*elementMultiplier(s.element,target.element));if(damage>magic.damage)magic={...magic,ability:s.ability,damage};}
+  if(policy==='guard')return {...physical,damage:Math.max(1,Math.ceil(physical.damage*.65))};
+  return policy!=='physical'&&unit.mp>=magic.cost&&(policy==='magic'||magic.damage>physical.damage)?magic:physical;
 }
 export function recoverSurvivor(unit){
   if(unit.hp>0){
@@ -54,9 +55,12 @@ export class Battle {
       if(attacker.hp<=0)continue;
       const opponents=side==='player'?this.enemies:this.players;
       // Target the first living opponent in formation; no attacks on defeated units.
-      const targetIndex=opponents.findIndex(u=>u.hp>0),target=opponents[targetIndex];
-      const action=chooseAction(attacker,target);attacker.mp-=action.cost;
-      const damage=Math.min(target.hp,action.damage);target.hp-=damage;
+      const policy=side==='player'?(this.policy??'auto'):'auto';
+      let targetIndex=opponents.findIndex(u=>u.hp>0);
+      if(policy==='focus')for(let i=0;i<opponents.length;i++)if(opponents[i].hp>0&&opponents[i].hp<opponents[targetIndex].hp)targetIndex=i;
+      const target=opponents[targetIndex],action=chooseAction(attacker,target,policy);attacker.mp-=action.cost;
+      const reduction=side==='enemy'&&this.policy==='guard'?.6:1;
+      const damage=Math.min(target.hp,Math.ceil(action.damage*reduction));target.hp-=damage;
       const event={round:this.round,side,index,targetIndex,attacker:attacker.name,target:target.name,ability:action.ability,kind:action.kind,damage,mpCost:action.cost,hp:target.hp,mp:attacker.mp};
       this.log.push(event);
       if(!alive(opponents).length){this.status=side==='player'?'VICTORY':'DEFEAT';this.order=[];}

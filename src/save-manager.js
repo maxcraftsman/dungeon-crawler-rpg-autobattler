@@ -16,13 +16,13 @@ export function validSave(s) {
     (s.lastResult===null || (typeof s.lastResult==='object' && s.lastResult.id===s.completed));
 }
 export class SaveManager {
-  constructor(storage) { this.storage=storage; this.warning=''; this.blocked=false; }
+  constructor(storage,key=SAVE_KEY,extraValid=()=>true) { this.storage=storage; this.key=key; this.extraValid=extraValid; this.warning=''; this.blocked=false; }
   load() {
     try {
-      const raw=this.storage.getItem(SAVE_KEY);
+      const raw=this.storage.getItem(this.key);
       if(raw===null)return freshSave();
       const saved=JSON.parse(raw);
-      if(!validSave(saved))throw Error('Invalid save format');
+      if(!validSave(saved)||!this.extraValid(saved))throw Error('Invalid save format');
       return {...saved,creatures:saved.creatures??['aquand'],selectedCreature:saved.selectedCreature??'aquand',selectedParty:saved.selectedParty??[saved.selectedCreature??'aquand']};
     } catch(e) {
       this.warning='Сохранение недоступно или повреждено: '+e.message;
@@ -32,7 +32,7 @@ export class SaveManager {
   }
   write(save) {
     if(this.blocked)throw Error('Сохранение заблокировано: '+this.warning);
-    if(!validSave(save))throw Error('Invalid save');
-    this.storage.setItem(SAVE_KEY,JSON.stringify(save));
+    if(!validSave(save)||!this.extraValid(save))throw Error('Invalid save');
+    this.storage.setItem(this.key,JSON.stringify(save));
   }
 }

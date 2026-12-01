@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
+import {creatureTemplate,ownedCreatures} from '../src/creatures.js';
+import {SaveManager,validSave} from '../src/save-manager.js';
+import {Battle,forecastBattle} from '../src/battle.js';
+import {destination} from '../src/movement.js';
+
+function setup(seed=42){let saved;const m=new CampaignManager(newCampaign(seed),s=>{assert.ok(validSave(s));assert.ok(validCampaign(s.campaign,ownedCreatures(s)));saved=structuredClone(s);});return {m,saved:()=>saved};}
+function resolve(m){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle)return m.finishBattle();}
+test('EP deterministic starter, isolated and validated save',()=>{
+  const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.equal(a.selectedParty.length,3);assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
+  const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
+  const sm=new SaveManager(storage,'ep',s=>validCampaign(s.campaign,s.creatures));sm.write(a);assert.deepEqual(sm.load(),a);assert.equal(new SaveManager(storage).load().scrap,0);
+});
+test('sectors always generate a reachable boss, seeded encounters and single foes in stage one',()=>{
+  for(let seed=1;seed<=25;seed++){
+    const {m}=setup(seed),e=m.start();
+    assert.ok(routeHint(e.map,e.position));assert.equal(e.map.objects.filter(o=>o.boss).length,1);assert.equal(e.map.objects.find(o=>o.boss).pos,e.map.exit);
+    assert.ok(e.map.objects.filter(o=>o.type==='MONSTER').every(o=>o.creatures.length===1));
+    const {m:n}=setup(seed);assert.deepEqual(n.start().map,e.map);
+  }
+});
+test('fusion consumes donor, retains inherited spell and upgrades persist',()=>{
+  const a=newCampaign(12),[core,donor]=a.creatures;a.scrap=500;a.campaign.xp[core]=3;
+  const s=fuse(a,core,donor,()=>{});assert.ok(s);assert.ok(!s.creatures.includes(donor));assert.ok(!s.selectedParty.includes(donor));
+  const unit=campaignParty(s).find(u=>u.template_id===core);assert.equal(unit.level,2);assert.ok(unit.inheritedSpell);assert.equal(unit.max_hp,creatureTemplate(core).max_hp+9);
+  assert.equal(fuse(a,donor,core,()=>{}),null);assert.equal(buySupply(s,'gifts',()=>{}).campaign.supplies.gifts,1);
+});
+test('evacuation and fuel loss do not advance a sector',()=>{
+  const {m,saved}=setup();m.start();m.exp.scrap=30;m.retreat();assert.equal(saved().campaign.stage,0);assert.equal(saved().scrap,70);assert.equal(m.complete(),null);
+});
+test('boss victory advances one sector; final victory blocks launch and records best',()=>{
+  const {m,saved}=setup();
+  for(let stage=0;stage<SECTORS.length;stage++){
+    const e=m.start();const boss=e.map.objects.find(o=>o.boss);
+    // Isolate progression contract from combat balance.
+    e.encounter=boss;e.battle=new Battle(e.party,boss.creatures.map(u=>({...u,hp:1,initiative:0,physical_power:0,physical_base_damage:0,magic_base_damage:0})),1);
+    resolve(m);assert.equal(e.status,'COMPLETED');assert.equal(saved().campaign.stage,stage+1);assert.equal(m.complete(),null);
+  }
+  assert.equal(saved().lastResult.won,true);assert.ok(Number.isInteger(saved().campaign.best));assert.throws(()=>m.start(),/завершена/);
+});
+test('repair revives, rare recruitment needs gift and forecast stays deterministic',()=>{
+  const {m}=setup(),e=m.start(),rare=e.map.objects.find(o=>o.boss).creatures[0];e.party[0].hp=0;assert.ok(m.repair());assert.ok(e.party[0].hp>0);assert.equal(e.medkits,0);
+  const enemy={...rare,tier:'S',hp:1,initiative:0,boss:false};e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],5);assert.ok(m.gift());assert.ok(!m.gift());resolve(m);assert.ok(m.save.creatures.includes(enemy.template_id));
+  const p=campaignParty(m.save),q=[campaignUnit(creatureTemplate('aquand'))];assert.deepEqual(forecastBattle(p,q,5),forecastBattle(p,q,5));
+});
+test('real campaign bot navigates seeded maps, fights unmodified bosses and can win',()=>{
+  const {m}=setup(42);
+  for(let attempt=0;attempt<30&&m.save.campaign.stage<SECTORS.length;attempt++){
+    // The bot chooses the strongest owned creatures, no teleportation or stat changes.
+    const save=m.save,ids=[...save.creatures].sort((a,b)=>{
+      const strength=id=>{const u=campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]);return u.max_hp+u.physical_power*2+u.magic_base_damage*u.level+u.initiative;};return strength(b)-strength(a);
+    }).slice(0,6);m.save={...save,selectedParty:ids,selectedCreature:ids[0]};
+    const e=m.start();
+    for(let i=0;i<500&&e.status==='ACTIVE';i++){
+      if(e.battle){if(e.gifts>0&&!e.encounter.boss)m.gift();resolve(m);continue;}
+      if(e.medkits&&e.party.some(u=>u.hp===0||u.hp<u.max_hp*.5))m.repair();
+      const others=e.map.objects.filter(o=>o.type==='MONSTER'&&!o.boss&&!o.collected).map(o=>({o,h:routeHint(e.map,e.position,o.pos)})).filter(x=>x.h).sort((a,b)=>a.h.steps-b.h.steps);
+      const target=e.wins<3&&others[0]&&e.fuel>65?others[0].o.pos:e.map.exit;
+      const h=routeHint(e.map,e.position,target);if(!h||h.direction===null){m.retreat();break;}m.move(h.direction);
+    }
+    if(e.status==='ACTIVE')m.retreat();
+  }
+  assert.equal(m.save.campaign.stage,SECTORS.length,'seed 42 should be completable with retries');
+});
