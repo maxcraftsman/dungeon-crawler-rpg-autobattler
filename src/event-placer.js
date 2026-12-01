@@ -2,6 +2,7 @@ import {generate} from './generator.js';
 import {rng,int,shuffle,weighted} from './random.js';
 import {GAME} from './game-config.js';
 import {destination} from './movement.js';
+import {selectCreature} from './creatures.js';
 import {distances} from './validator.js';
 export function reachable(map) {
   const seen=new Set([map.start]),q=[map.start];
@@ -59,6 +60,7 @@ function populate(map,owned,rules,floor,rewardMultiplier){
     if(type==='FUEL')obj.amount=int(r,...rules.fuelAmount);
     if(type==='SCRAP')obj.amount=Math.round(int(r,...rules.scrapAmount)*rewardMultiplier);
     if(type==='ARTIFACT'){obj.artifact=available[int(r,0,available.length-1)];known.add(obj.artifact.id);}
+    if(type==='MONSTER')obj.creature=selectCreature(map.attemptSeed,p);
     objects.push(obj);
   }
   map.objects=objects;

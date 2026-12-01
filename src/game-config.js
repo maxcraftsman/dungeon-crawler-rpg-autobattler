@@ -1,5 +1,7 @@
 export const GAME = Object.freeze({
   movementMs: 145,
+  combatEnabled: true,
+  battleActionMs: 450,
   scrapGrowthPerFloor: 0.25,
   bossFloors: [], // Optional explicitly configured boss rooms; no combat.
   objectDensity: 0.075,

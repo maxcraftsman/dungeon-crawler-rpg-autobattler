@@ -1,4 +1,6 @@
 import {GAME} from './game-config.js';
+import {starter,selectCreature} from './creatures.js';
+import {Battle} from './battle.js';
 import {stats} from './upgrade-manager.js';
 import {createFloor} from './event-placer.js';
 import {newSeed,rng} from './random.js';
@@ -12,13 +14,38 @@ export class ExpeditionManager {
     if(this.exp?.status==='ACTIVE')throw Error('Expedition already active');
     if(!seed)seed=newSeed();
     const st=stats(this.save),map=createFloor(seed,config,this.save.artifacts,this.rules);
-    const exp={id:this.save.completed+1,status:'ACTIVE',seed:map.seed,config,map,floor:1,position:map.start,dir:0,fuelCapacity:st.fuelCapacity,fuel:st.fuelCapacity,visionRadius:st.visionRadius,scrap:0,fuelFound:0,artifacts:[],steps:0,previousExplored:0,fog:new Uint8Array(map.tiles.length)};
-    this.exp=exp;this.refresh();return exp;
+    const exp={id:this.save.completed+1,status:'ACTIVE',seed:map.seed,config,map,floor:1,position:map.start,dir:0,fuelCapacity:st.fuelCapacity,fuel:st.fuelCapacity,visionRadius:st.visionRadius,scrap:0,fuelFound:0,artifacts:[],steps:0,previousExplored:0,fog:new Uint8Array(map.tiles.length),party:[starter()],battle:null,encounter:null,wins:0,endReason:null};
+    this.exp=exp;this.refresh();this.checkEncounter();return exp;
   }
   refresh(){const e=this.exp;discoverDoors(e.map,e.position);reveal(e.map,e.fog,e.position,e.visionRadius);}
+  checkEncounter(){
+    const e=this.exp;
+    if(!this.rules.combatEnabled||!e||e.status!=='ACTIVE'||e.battle||e.endReason||e.fuel<=0)return false;
+    const adjacent=new Set([0,1,2,3].map(d=>destination(e.map,e.position,d)).filter(p=>p!==null));
+    const monster=e.map.objects.find(o=>o.type==='MONSTER'&&!o.collected&&adjacent.has(o.pos));
+    if(!monster)return false;
+    e.encounter=monster;
+    e.battle=new Battle(e.party[0],monster.creature??selectCreature(e.map.attemptSeed,monster.pos), (e.map.seed^Math.imul(monster.pos+1,0x85ebca6b))>>>0);
+    return true;
+  }
+  battleStep(){return this.exp?.battle?.step()??null;}
+  finishBattle(){
+    const e=this.exp,b=e?.battle;
+    if(!b||b.status==='ACTIVE')return null;
+    const result=b.finish();
+    e.party[0]=result.player;
+    if(result.status==='VICTORY'){
+      e.encounter.collected=true;e.wins++;
+    }else e.endReason='Поражение в бою';
+    e.battle=null;e.encounter=null;
+    if(e.endReason)this.complete();
+    else this.checkEncounter();
+    return result;
+  }
   move(dir){
     const e=this.exp;
-    if(!e||e.status!=='ACTIVE'||e.fuel<=0||!Number.isInteger(dir)||dir<0||dir>3)return false;
+    if(!e||e.status!=='ACTIVE'||e.fuel<=0||e.battle||e.endReason||!Number.isInteger(dir)||dir<0||dir>3)return false;
+    if(this.checkEncounter())return false;
     e.dir=dir;
     const next=destination(e.map,e.position,dir);
     if(next===null)return false;
@@ -36,14 +63,15 @@ export class ExpeditionManager {
       e.previousExplored+=e.fog.reduce((n,v)=>n+(v>0),0);
       e.map=nextMap;e.floor++;e.position=nextMap.start;e.fog=new Uint8Array(nextMap.tiles.length);this.refresh();
     }
+    this.checkEncounter();
     return true;
   }
-  interact(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.fuel<=0)return false;if(!openFacingDoor(e.map,e.position,e.dir))return false;this.refresh();return true;}
+  interact(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.fuel<=0||e.battle||e.endReason)return false;if(!openFacingDoor(e.map,e.position,e.dir))return false;this.refresh();this.checkEncounter();return true;}
   complete(){
     const e=this.exp;
-    if(!e||e.status!=='ACTIVE'||e.fuel>0)return null;
+    if(!e||e.status!=='ACTIVE'||e.battle||(e.fuel>0&&!e.endReason))return null;
     if(this.save.completed>=e.id){e.status='COMPLETED';return this.save.lastResult;}
-    const result={id:e.id,reason:'Топливо закончилось',scrap:e.scrap,fuelFound:e.fuelFound,artifacts:e.artifacts.length,explored:e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0),steps:e.steps,seed:e.seed,floor:e.floor,balance:this.save.scrap+e.scrap};
+    const result={id:e.id,reason:e.endReason??'Топливо закончилось',scrap:e.scrap,fuelFound:e.fuelFound,artifacts:e.artifacts.length,explored:e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0),steps:e.steps,seed:e.seed,floor:e.floor,wins:e.wins,balance:this.save.scrap+e.scrap};
     const artifacts=[...new Map([...this.save.artifacts,...e.artifacts].map(a=>[a.id,a])).values()];
     const next={...this.save,scrap:result.balance,artifacts,completed:e.id,lastResult:result};
     // Atomic single storage write; if it fails, keep pending loot and allow retry.
