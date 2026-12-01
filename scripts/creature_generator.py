@@ -9,17 +9,46 @@ TIERS = {'D': 1, 'C': 2, 'B': 3, 'A': 4, 'S': 5}
 WEIGHTS = {'D': 60, 'C': 25, 'B': 10, 'A': 4, 'S': 1}
 STRONG = {'Light': 'Darkness', 'Darkness': 'Water', 'Water': 'Fire', 'Fire': 'Nature', 'Nature': 'Earth', 'Earth': 'Light'}
 ELEMENTS = tuple(STRONG)
-# HP, MP, physical power, magic power; each row sums to -4.
+# Level-one profiles: MP, final physical damage, neutral magic damage, Initiative.
+# A physical action has Damage + physical_base_damage; the base is fixed at 1.
+VALUE_TARGETS = {
+    'D': 100,
+    'C': 120,
+    'B': 130,
+    'A': 140,
+    'S': 150,
+}
+PHYSICAL_BASE_DAMAGE = 1
+# Internal budget, not a win-rate estimate: 2 HP + 2 MP + 5 physical + 5 magic + 5 initiative.
+LEVEL_ONE_PROFILES = {
+    'Dragon': (10, 3, 3, 6),
+    'Beast': (10, 4, 2, 6),
+    'Insect': (10, 3, 2, 7),
+    'Bird': (10, 2, 2, 8),
+    'Demon': (10, 3, 4, 5),
+    'Fish': (15, 2, 3, 5),
+    'Plant': (15, 2, 4, 4),
+    'Undead': (10, 4, 3, 5),
+    'Construct': (10, 5, 3, 4),
+}
+TIER_BONUSES = {
+    'D': (0, 0, 0, 0),
+    'C': (5, 1, 1, 0),
+    'B': (5, 2, 1, 1),
+    'A': (5, 2, 2, 2),
+    'S': (5, 2, 2, 2),
+}
+# The original physical ability names are preserved separately from numeric profiles.
 PROFILES = {
-    'Dragon': ('Удар хвостом', (1, -2, 0, -3)),
-    'Beast': ('Поцарапать', (0, -3, 1, -2)),
-    'Insect': ('Укус', (-2, 1, 0, -3)),
-    'Bird': ('Клювок', (-3, 0, 1, -2)),
-    'Demon': ('Рывок', (-2, -1, -2, 1)),
-    'Fish': ('Шлепок', (-1, 1, -2, -2)),
-    'Plant': ('Хлыст', (1, 0, -3, -2)),
-    'Undead': ('Протыкание', (0, -2, -1, -1)),
-    'Construct': ('Дробящий удар', (1, -3, 1, -3)),
+    'Dragon': 'Удар хвостом',
+    'Beast': 'Поцарапать',
+    'Insect': 'Укус',
+    'Bird': 'Клювок',
+    'Demon': 'Рывок',
+    'Fish': 'Шлепок',
+    'Plant': 'Хлыст',
+    'Undead': 'Протыкание',
+    'Construct': 'Дробящий удар',
 }
 # Element order: Light, Darkness, Water, Fire, Nature, Earth.
 SPELLS = {
@@ -42,17 +71,33 @@ class Creature:
     tier: str
     tier_id: int
     level: int
+    value: int
+    initiative: int
     hp_stat: int
     max_hp: int
     hp: int
     max_mp: int
     mp: int
     physical_power: int
+    physical_base_damage: int
     magic_power: int
     physical_ability: str
     magic_ability: str
     magic_base_damage: int
     magic_mp_cost: int
+
+def calculate_value(hp: int, mp: int, physical_damage: int, magic_damage: int, initiative: int) -> int:
+    """Budget of the level-one stat line, before items, elemental modifiers and depth scaling."""
+    return 2 * hp + 2 * mp + 5 * physical_damage + 5 * magic_damage + 5 * initiative
+
+
+def level_one_stats(creature_type: str, tier: str) -> tuple[int, int, int, int, int]:
+    hp = 15 if tier == 'S' else 10
+    mp, physical_damage, magic_power, initiative = (
+        base + bonus for base, bonus in zip(LEVEL_ONE_PROFILES[creature_type], TIER_BONUSES[tier])
+    )
+    return hp, mp, physical_damage, magic_power, initiative
+
 
 class CreatureGenerator:
     def __init__(self, seed: int | None = None):
@@ -71,13 +116,23 @@ class CreatureGenerator:
         if element is None:
             element = self.rng.choice(ELEMENTS)
         t = TIERS[tier]
-        physical, offsets = PROFILES[creature_type]
-        hp, mp, physical_power, magic_power = (b + (t + 10) * level for b in offsets)
-        # Fixed per type/tier, not multiplied by level twice.
-        magic_base = 2 * (offsets[3] + t + 10)
-        # 60% of reference D-tier MP, rounded up, using integer arithmetic.
+        hp1, mp1, physical1, magic1, initiative = level_one_stats(creature_type, tier)
+        value = calculate_value(hp1, mp1, physical1, magic1, initiative)
+        # Preserve the previous additive growth slope for HP, MP and Damage.
+        # The base is recalibrated at Level 1; Initiative is level-independent.
+        growth = (t + 10) * (level - 1)
+        hp = hp1 + growth
+        mp = mp1 + growth
+        physical_power = physical1 - PHYSICAL_BASE_DAMAGE + growth
+        # The spell base is fixed; the battle formula already scales with level.
+        magic_base = 2 * magic1
+        magic_power = magic1 * level
         cost = (3 * (10 + 11 * (level - 1)) + 4) // 5
-        return Creature(f'{creature_type.lower()}_{element.lower()}_{tier.lower()}', creature_type, element, tier, t, level, hp, 5*hp, 5*hp, mp, mp, physical_power, magic_power, physical, SPELLS[creature_type][ELEMENTS.index(element)], magic_base, cost)
+        return Creature(f'{creature_type.lower()}_{element.lower()}_{tier.lower()}',
+                        creature_type, element, tier, t, level, value, initiative,
+                        hp, hp, hp, mp, mp, physical_power, PHYSICAL_BASE_DAMAGE,
+                        magic_power, PROFILES[creature_type],
+                        SPELLS[creature_type][ELEMENTS.index(element)], magic_base, cost)
 
 
 def element_multiplier(attacker: str, target: str) -> float:
@@ -99,14 +154,20 @@ def self_test():
     g = CreatureGenerator(42)
     assert sum(WEIGHTS.values()) == 100
     assert len({name for row in SPELLS.values() for name in row}) == 54
-    assert all(sum(offsets) == -4 for _, offsets in PROFILES.values())
+    assert set(LEVEL_ONE_PROFILES) == set(PROFILES)
+    assert VALUE_TARGETS == {'D': 100, 'C': 120, 'B': 130, 'A': 140, 'S': 150}
     ids = set()
     for kind in PROFILES:
         for element in ELEMENTS:
             for tier in TIERS:
                 c = g.generate(1, kind, element, tier)
                 ids.add(c.template_id)
-                assert c.hp == c.max_hp and c.mp == c.max_mp
+                assert c.hp == c.max_hp == c.hp_stat == (15 if tier == 'S' else 10)
+                assert c.mp == c.max_mp
+                assert c.value == VALUE_TARGETS[tier]
+                assert calculate_value(c.max_hp, c.max_mp, c.physical_power + c.physical_base_damage,
+                                       c.magic_base_damage // 2, c.initiative) == c.value
+                assert c.initiative > 0 and c.physical_power >= 0
                 assert c.magic_mp_cost <= c.max_mp
                 assert magic_damage(c, element) == c.magic_base_damage // 2
                 assert magic_damage(c, STRONG[element]) == c.magic_base_damage
@@ -115,12 +176,15 @@ def self_test():
                 for level in (2, 10, 100, 1000):
                     high = g.generate(level, kind, element, tier)
                     assert high.magic_base_damage == c.magic_base_damage
+                    assert high.initiative == c.initiative and high.value == c.value
+                    assert high.max_hp - c.max_hp == (level - 1) * (TIERS[tier] + 10)
+                    assert high.magic_power == c.magic_power * level
                     assert high.physical_power - c.physical_power == (level - 1) * (TIERS[tier] + 10)
                     assert high.magic_mp_cost <= high.max_mp
     assert len(ids) == 270
     a, b = CreatureGenerator(42), CreatureGenerator(42)
     assert [a.generate(10) for _ in range(100)] == [b.generate(10) for _ in range(100)]
-    print('OK: 270 templates, 54 spells, growth, elements, MP, reproducibility')
+    print('OK: 270 templates, 54 spells, HP, initiative, exact tier Value, growth, elements, MP, reproducibility')
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
