@@ -18,6 +18,44 @@ for(const id of campaignOnly)$(id).hidden=classic;
 if(!classic){$('seed-label').textContent='Seed новой кампании (0 — случайный)';$('campaign-mode').textContent='EP / CAMPAIGN';}
 else $('campaign-mode').textContent='CLASSIC / SANDBOX';
 let screen='camp',busy=false;
+let appScale=1;
+// Use the full available viewport. On smaller windows scale the entire layout,
+// rather than hiding controls or letting the document become scrollable.
+function fitViewport(){
+  appScale=Math.min(1,window.innerWidth/1200,window.innerHeight/760);
+  document.body.style.setProperty('--app-scale',String(appScale));
+  document.body.style.setProperty('--app-width',window.innerWidth/appScale+'px');
+  document.body.style.setProperty('--app-height',window.innerHeight/appScale+'px');
+}
+fitViewport();window.addEventListener('resize',fitViewport);
+const pages={owned:0,artifacts:0,catalog:0,log:0};
+const pageSizes={owned:8,artifacts:3,catalog:8,log:4};
+const pageLists={owned:'owned-creatures',artifacts:'collection',catalog:'creature-list',log:'battle-log'};
+function pageList(key,follow=false){
+  const children=[...$(pageLists[key]).children],size=pageSizes[key],count=Math.max(1,Math.ceil(children.length/size));
+  pages[key]=follow?count-1:Math.max(0,Math.min(pages[key],count-1));
+  children.forEach((el,i)=>el.hidden=i<pages[key]*size||i>=(pages[key]+1)*size);
+  $(key+'-page').textContent=(pages[key]+1)+' / '+count;
+  $(key+'-prev').disabled=pages[key]===0;
+  $(key+'-next').disabled=pages[key]===count-1;
+  $(key+'-pager').hidden=count<=1;
+}
+for(const key of Object.keys(pages)){
+  $(key+'-prev').onclick=()=>{pages[key]--;pageList(key);};
+  $(key+'-next').onclick=()=>{pages[key]++;pageList(key);};
+}
+let campTab='workshop-panel';
+function showCampTab(id){
+  const buttons=[...document.querySelectorAll('[data-camp-tab]')];
+  if(!buttons.some(b=>b.dataset.campTab===id&&!b.hidden))return;
+  campTab=id;
+  for(const btn of buttons){const active=btn.dataset.campTab===id;btn.setAttribute('aria-pressed',String(active));$(btn.dataset.campTab).hidden=!active;}
+}
+for(const btn of document.querySelectorAll('[data-camp-tab]')){
+  btn.hidden=classic&&['campaign-supplies','fusion-panel'].includes(btn.dataset.campTab);
+  btn.onclick=()=>showCampTab(btn.dataset.campTab);
+}
+showCampTab(campTab);
 function notice(message=''){$('notice').textContent=message;$('notice').hidden=!message;}
 function hideTooltip(){$('monster-tooltip').hidden=true;hoveredMonster=null;}
 let hoveredMonster=null;
@@ -58,6 +96,7 @@ function camp(){
   }));
   $('collection').replaceChildren(...save.artifacts.map(a=>{const box=document.createElement('div'),name=document.createElement('strong'),rarity=document.createElement('small'),description=document.createElement('p');box.className='artifact';name.textContent=a.name;rarity.textContent=a.rarity;description.textContent=a.description;box.append(name,rarity,description);return box;}));
   if(!save.artifacts.length)$('collection').textContent='Пока нет найденных артефактов.';
+  pageList('owned');pageList('artifacts');pageList('catalog');showCampTab(campTab);
 }
 function campaignCamp(){
   const save=manager.save,c=save.campaign,done=c.stage===SECTORS.length;
@@ -168,8 +207,8 @@ function showTooltip(event){
   const rect=canvas.getBoundingClientRect(),width=canvas.clientWidth,height=canvas.clientHeight;
   const scale=Math.min(width/canvas.width,height/canvas.height);
   if(!(scale>0)){hideTooltip();return;}
-  const px=(event.clientX-rect.left-canvas.clientLeft-(width-canvas.width*scale)/2)/scale;
-  const py=(event.clientY-rect.top-canvas.clientTop-(height-canvas.height*scale)/2)/scale;
+  const px=((event.clientX-rect.left)/appScale-canvas.clientLeft-(width-canvas.width*scale)/2)/scale;
+  const py=((event.clientY-rect.top)/appScale-canvas.clientTop-(height-canvas.height*scale)/2)/scale;
   const monster=visibleMonsterAt(e,px,py);
   if(!monster){hideTooltip();return;}
   if(hoveredMonster!==monster){
@@ -202,9 +241,9 @@ function showTooltip(event){
     tip.replaceChildren(title,meta,outcome,detail,note);hoveredMonster=monster;
   }
   tip.hidden=false;
-  const x=event.clientX+16,y=event.clientY+16;
-  tip.style.left=Math.max(8,Math.min(x,window.innerWidth-tip.offsetWidth-8))+'px';
-  tip.style.top=Math.max(8,Math.min(y,window.innerHeight-tip.offsetHeight-8))+'px';
+  const x=event.clientX/appScale+16,y=event.clientY/appScale+16;
+  tip.style.left=Math.max(8,Math.min(x,window.innerWidth/appScale-tip.offsetWidth-8))+'px';
+  tip.style.top=Math.max(8,Math.min(y,window.innerHeight/appScale-tip.offsetHeight-8))+'px';
 }
 $('field').addEventListener('pointermove',showTooltip);
 $('field').addEventListener('pointerleave',hideTooltip);
@@ -239,7 +278,7 @@ function renderBattleTeams(battle){
 function showBattle(){
   const battle=manager.exp.battle;if(!battle)return;
   clearTimeout(battleTimer);show('battle');paused=false;$('battle-pause').textContent='Пауза';$('battle-step').disabled=true;$('battle-tactic').value='auto';$('battle-gift').disabled=classic||manager.exp.gifts<=0||manager.exp.encounter.boss;$('battle-gift').textContent='Приманка ('+(manager.exp.gifts??0)+')';
-  $('battle-log').replaceChildren();$('battle-summary').textContent='';$('battle-next').hidden=true;
+  $('battle-log').replaceChildren();pages.log=0;pageList('log');$('battle-summary').textContent='';$('battle-next').hidden=true;
   $('battle-state').textContent='ACTIVE';$('battle-round').textContent='Раунд 1';
   renderBattleTeams(battle);
   function tick(){
@@ -248,7 +287,8 @@ function showBattle(){
     if(event){
       const li=document.createElement('li');li.dataset.side=event.side;
       li.textContent='Раунд '+event.round+': '+event.attacker+' — '+event.ability+' → '+event.target+' (−'+event.damage+' HP'+(event.mpCost?', −'+event.mpCost+' MP':'')+')';
-      $('battle-log').append(li);$('battle-log').scrollTop=$('battle-log').scrollHeight;
+      const wasLatest=pages.log===Math.max(0,Math.ceil($('battle-log').children.length/pageSizes.log)-1);
+      $('battle-log').append(li);pageList('log',wasLatest);
       $('battle-round').textContent='Раунд '+event.round;
       renderBattleTeams(battle);
     }

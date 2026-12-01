@@ -10,3 +10,103 @@
 #monster-tooltip .forecast-details>div{gap:5px;line-height:1.35}#monster-tooltip .forecast-details>div>span{flex:1;min-width:0}#monster-tooltip .forecast-details b{max-width:54%;overflow-wrap:anywhere}
 
 .campaign-banner{margin-bottom:18px;border-color:#587a87}.campaign-banner progress{width:100%;height:12px;accent-color:#68e0ca}.campaign-banner h2{margin:.4em 0}.battle-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}.battle-controls[hidden],#campaign-panel[hidden],#campaign-supplies[hidden],#fusion-panel[hidden],#field-tools[hidden]{display:none}.battle-controls select{max-width:100%}#field-tools button,#fusion-submit{margin:5px 3px 5px 0}#fusion-panel select{display:block;width:100%;margin-bottom:8px}#campaign-record{font-family:monospace}
+
+/* Single-viewport game shell; lab.html intentionally keeps its independent layout. */
+html:has(body.game-app){width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+body.game-app{position:relative;display:flex;flex-direction:column;gap:8px;width:var(--app-width,100vw);height:var(--app-height,100dvh);zoom:var(--app-scale,1);max-width:none;margin:0;padding:10px 16px 6px;overflow:hidden;font-size:13px;line-height:1.35}
+.game-app>header{flex:0 0 42px;padding:0 0 6px}
+.game-app header h1{font-size:20px}.game-app header .mark{width:34px;height:34px;font-size:16px}
+.game-app .version{display:inline-block;padding:4px 8px}
+.game-app>footer{flex:0 0 14px;margin:0;font-size:10px;line-height:14px}
+.game-app .screen{flex:1;min-width:0;min-height:0;margin:0}
+.game-app .panel,.game-app .stage{padding:10px;min-width:0;min-height:0}
+.game-app .panel h2{margin-bottom:8px;font-size:15px}
+.game-app .hero{flex:0 0 auto;padding:10px 14px;margin:0;gap:10px;align-items:center}
+.game-app .hero h2,.game-app .result h2{font-size:24px;margin:3px 0}
+.game-app .balance strong{font-size:24px}
+.game-app .muted,.game-app .panel label{font-size:11px}
+.game-app button,.game-app select,.game-app input{padding:5px 8px;font-size:12px}
+.game-app .primary,.game-app .wide{margin-top:8px}
+.game-app dl{font-size:11px;line-height:1.35}
+.game-app dl div{padding:4px 0}
+.game-app progress{margin:4px 0 8px;height:11px}
+.game-app #notice{position:absolute;z-index:110;top:52px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;margin:0;padding:8px 14px;background:#28251b;box-shadow:0 4px 12px #0008}
+.game-app #camp,.game-app #battle{display:flex;flex-direction:column;gap:8px}
+.game-app .campaign-banner{flex:0 0 auto;display:grid;grid-template-columns:minmax(220px,1fr) minmax(300px,1.8fr) auto;gap:14px;align-items:center;margin:0;padding:8px 12px}
+.game-app .campaign-banner h2{margin:3px 0;font-size:17px}
+.game-app .campaign-banner progress{margin:2px 0 0;display:block}
+.game-app #campaign-objective{font-size:12px}
+.game-app #campaign-record{margin-top:4px;overflow-wrap:anywhere}
+.game-app .camp-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(220px,.8fr) minmax(330px,1.3fr) minmax(350px,1.3fr);gap:10px;align-items:stretch}
+.game-app .vehicle,.game-app .party-panel,.game-app .camp-side{display:flex;flex-direction:column;min-height:0}
+.game-app .van-preview{min-height:0;flex:0 0 110px;margin-bottom:8px}
+.game-app .van-preview svg{width:130px;height:96px}
+.game-app .vehicle #launch{margin-top:auto}
+.game-app .upgrade{gap:7px;padding:10px 0}
+.game-app .selected-unit{margin-top:6px;padding:6px;min-height:32px;overflow-wrap:anywhere}
+.game-app .owned-creatures{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:8px;align-content:start;min-height:0}
+.game-app .owned-unit{padding:6px;min-width:0;min-height:48px;overflow-wrap:anywhere;line-height:1.25}
+.game-app .owned-unit small{font-size:10px}
+.game-app .pager{display:flex;justify-content:center;align-items:center;gap:12px;margin-top:7px;font:11px monospace;color:var(--muted)}
+.game-app .pager button{min-width:32px;padding:3px 8px}
+.game-app .party-panel>.pager{margin-top:auto}
+.game-app .camp-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-bottom:10px;flex-shrink:0}
+.game-app .camp-tabs button{padding:5px 3px;white-space:nowrap}
+.game-app .camp-tabs button[aria-pressed=true]{border-color:var(--accent);background:#173834;color:var(--accent)}
+.game-app .camp-tab-panel{min-height:0;flex:1;display:flex;flex-direction:column;gap:3px}
+.game-app .camp-tab-panel h2{margin:0 0 5px}
+.game-app .camp-tab-panel>.pager{margin-top:auto}
+.game-app #collection{display:grid;gap:6px}
+.game-app .artifact{display:block;max-width:none;margin:0;padding:7px;font-size:11px}
+.game-app .creature-list{max-height:none;overflow:visible;font-size:11px;line-height:1.35}
+.game-app .creature-list div{padding:6px 0;overflow-wrap:anywhere}
+.game-app #fusion-panel select{margin-bottom:4px}
+.game-app #fusion-panel label{margin:5px 0 2px}
+.game-app .exp-grid{height:100%;min-height:0;grid-template-columns:minmax(0,1fr) 480px;gap:10px;align-items:stretch}
+.game-app .exp-grid>.stage{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto;gap:6px}
+.game-app .stage-head{margin:0}
+.game-app .stage-head h2{font-size:15px}
+.game-app .field-frame{min-width:0;min-height:0;display:grid;place-items:center;container-type:size;background:#080e15}
+.game-app #field{width:min(100cqw,100cqh);height:min(100cqw,100cqh);max-width:100%;max-height:100%;aspect-ratio:1;object-fit:contain}
+.game-app .map-hint{margin:0}
+.game-app .legend{gap:5px 12px;margin:0;font-size:10px}
+.game-app .exp-grid aside{min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) 165px;gap:8px;align-items:stretch}
+.game-app .exp-grid aside>.panel{min-width:0;min-height:0}
+.game-app .exp-grid aside>.panel h2{margin:0 0 5px}
+.game-app .fuel-number{font-size:22px}
+.game-app #loot div{padding:3px 0}
+.game-app #message{margin:4px 0 0;min-height:0;overflow-wrap:anywhere}
+.game-app #field-tools{margin-top:6px}
+.game-app #field-tools button{margin:4px 2px 4px 0;padding:4px 6px}
+.game-app .party-hud-unit{padding:5px 0}
+.game-app .party-hud-unit strong,.game-app .party-hud-unit small{font-size:11px;overflow-wrap:anywhere}
+.game-app .party-hud-unit progress{height:6px;margin:2px 0 0}
+.game-app #minimap{width:118px;height:118px;margin:0 auto;max-height:118px;max-width:100%}
+.game-app .dpad{margin-top:5px;grid-template-columns:repeat(3,34px);gap:3px}
+.game-app .dpad button{padding:3px 5px;line-height:16px}
+.game-app #monster-tooltip{position:absolute;max-width:390px;max-height:calc(var(--app-height,760px) - 16px)}
+.game-app .battle-grid{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 24px minmax(0,1fr);gap:8px;align-items:stretch}
+.game-app .versus{display:block;font-size:13px}
+.game-app .fighter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto repeat(2,minmax(0,1fr));gap:6px;align-content:start;align-items:stretch;padding:8px}
+.game-app .fighter>h2{grid-column:1/-1;margin:0}
+.game-app .fighter-unit{padding:6px;margin:0;min-width:0;min-height:0;overflow-wrap:anywhere}
+.game-app .fighter-unit h3{font-size:13px;line-height:1.15;margin:0 0 3px}
+.game-app .fighter .unit-badge{float:right;width:25px;height:25px;font-size:10px;border-radius:5px;margin:0 0 3px 3px}
+.game-app .fighter .unit-type{font-size:10px;line-height:1.2;margin:2px 0 4px}
+.game-app .fighter .bar-label{font-size:10px}
+.game-app .fighter progress{height:7px;margin:1px 0 4px}
+.game-app .fighter-unit .muted{font-size:10px;line-height:1.25}
+.game-app .battle-log-panel{flex:0 0 auto;margin:0;padding:8px 10px}
+.game-app .battle-log-panel h2{margin:0 0 4px}
+.game-app .battle-controls{gap:5px;margin:0 0 4px;flex-wrap:nowrap}
+.game-app .battle-controls label{margin:0;white-space:nowrap}
+.game-app .battle-controls select{width:auto;max-width:240px}
+.game-app #battle-log{min-height:0;height:68px;max-height:none;overflow:visible;margin:3px 0;padding-left:22px;font:11px/1.35 monospace}
+.game-app #battle-log li{padding:1px 0}
+.game-app #log-pager{margin:2px 0}
+.game-app #battle-summary{min-height:17px;font-size:12px;line-height:1.3}
+.game-app #battle-next{margin-top:4px;padding:5px 8px}
+.game-app #results{display:grid;place-items:center}
+.game-app .result{width:min(900px,100%);max-width:none;margin:0;padding:20px}
+.game-app .result dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px;margin:14px 0}
+.game-app .result dl div{padding:8px 0}

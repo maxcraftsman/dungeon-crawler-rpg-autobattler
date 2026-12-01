@@ -17,3 +17,6 @@ Target: about 30 minutes for an attentive first successful run, five 32x32 domai
 npm start
 npm test
 npm run test:browser
+
+## Viewport layout
+The game uses a single viewport without document scrolling. Camp workshop, supplies, fusion, artifacts and catalog are switchable tabs; long lists and battle history use pages, not scroll containers. The map is a square fitted to remaining space. Small windows scale the full interface proportionally from a 1200×760 design viewport (landscape is recommended on phones). Dungeon Lab is separate and retains its own layout. Browser smoke checks actual screens at 1366×768, 1280×720, 1024×600, 1920×1080 and 390×844.

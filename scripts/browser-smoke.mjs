@@ -56,6 +56,23 @@ try{
     if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description??r.exceptionDetails.text);
     return r.result.value;
   }
+  await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false},sessionId);
+  async function fitCheck(label){
+    const failure=await evaluate(`(()=>{const root=document.documentElement,w=innerWidth,h=innerHeight;
+      if(root.scrollWidth>w+2||root.scrollHeight>h+2||scrollX||scrollY)return 'document overflow '+root.scrollWidth+'x'+root.scrollHeight+' / '+w+'x'+h;
+      const targets=document.querySelectorAll('body>header,body>footer,.screen,.panel,.camp-tab-panel,.stage,#field,#minimap,button,input,select,.fighter-unit,.party-hud-unit,.owned-unit,#battle-summary,#battle-log li');
+      for(const el of targets){if(!el.getClientRects().length)continue;const r=el.getBoundingClientRect();
+        if(r.left<-2||r.top<-2||r.right>w+2||r.bottom>h+2)return (el.id||el.className||el.tagName)+' out of viewport '+JSON.stringify({x:r.x,y:r.y,right:r.right,bottom:r.bottom,w,h});
+      }return null;})()`);
+    assert.equal(failure,null,label+': '+failure);
+  }
+  async function fitSizes(label){
+    for(const [width,height] of [[1366,768],[1280,720],[1024,600],[1920,1080],[390,844]]){
+      await send('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},sessionId);
+      await delay(80);await fitCheck(label+' '+width+'x'+height);
+    }
+    await send('Emulation.setDeviceMetricsOverride',{width:1366,height:768,deviceScaleFactor:1,mobile:false},sessionId);await delay(80);
+  }
   await send('Page.navigate',{url:base+'/?classic=1'},sessionId);
   await until(()=>evaluate("document.querySelector('#camp-scrap')?.textContent==='0' && document.querySelectorAll('#upgrades button').length===2"),'camp');
   await evaluate("document.querySelector('#exp-seed').value='123';document.querySelector('#launch').click();true");
@@ -96,6 +113,7 @@ try{
   await until(()=>evaluate("!document.querySelector('#battle').hidden && document.querySelector('#battle-player h3')?.textContent==='Aquand' && document.querySelector('#battle-enemy h3')?.textContent"),'adjacent battle');
   await until(()=>evaluate("document.querySelector('#battle-log li')!==null"),'battle action');
   await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'battle resolution',20000);
+  await fitSizes('classic battle');
   assert.ok(await evaluate("['VICTORY','DEFEAT'].includes(document.querySelector('#battle-state').textContent)"));
   await evaluate("document.querySelector('#battle-next').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden || !document.querySelector('#results').hidden || !document.querySelector('#battle').hidden"),'post battle');
@@ -182,9 +200,19 @@ try{
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID' && document.querySelector('#subtitle').textContent.includes('123')"),'wide corridor lab');
   await send('Page.navigate',{url:base},sessionId);
   await until(()=>evaluate("!document.querySelector('#campaign-panel').hidden && document.querySelectorAll('#active-creature option').length===3"),'EP campaign camp');
+  for(const tab of ['workshop-panel','campaign-supplies','fusion-panel','artifacts-panel','catalog-panel']){
+    await evaluate("document.querySelector('[data-camp-tab="+tab+"]').click();true");await fitSizes('EP camp '+tab);
+  }
+  await evaluate("document.querySelector('#catalog-next').click();true");
+  assert.equal(await evaluate("document.querySelector('#catalog-page').textContent"),'2 / 7');
+  assert.equal(await evaluate("document.querySelectorAll('#creature-list > :not([hidden])').length"),8);
   await evaluate("document.querySelector('#launch').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden && document.querySelector('#field-tools-info').textContent.includes('Сектор 1 / 5')"),'EP campaign expedition');
   assert.ok(await evaluate("JSON.parse(localStorage.getItem('digital-ruins.ep.v1')).campaign.stage===0"));
+  await fitSizes('EP expedition');
+  await evaluate("window.confirm=()=>true;document.querySelector('#retreat').click();true");
+  await until(()=>evaluate("!document.querySelector('#results').hidden"),'EP extraction results');
+  await fitSizes('EP results');
   assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, real autobattle, and 2-cell debug map');
 }finally{
   if(socket)socket.close();
