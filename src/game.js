@@ -1,6 +1,6 @@
 import {SaveManager} from './save-manager.js';
 import {ExpeditionManager} from './expedition-manager.js';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
 import {GAME} from './game-config.js';
 import {selectedParty,selectedPartyIds,ownedCreatures,creatureTemplate,selectParty,ACTIVE_CREATURES} from './creatures.js';
 import {stats,offer,purchase} from './upgrade-manager.js';
@@ -12,6 +12,7 @@ try{storage=window.localStorage;}catch(e){storage={getItem(){throw e},setItem(){
 const classic=new URLSearchParams(location.search).has('classic'),rules=classic?GAME:CAMPAIGN_RULES;
 const sm=classic?new SaveManager(storage):new SaveManager(storage,'digital-ruins.ep.v1',s=>validCampaign(s.campaign,ownedCreatures(s)));
 const loaded=sm.load(),manager=classic?new ExpeditionManager(loaded,s=>sm.write(s)):new CampaignManager(loaded.campaign?loaded:newCampaign(),s=>sm.write(s));
+const levelRange=p=>p.normalMin===p.normalMax?String(p.normalMin):p.normalMin+'–'+p.normalMax;
 const duration=ms=>Math.floor(ms/60000)+' мин '+Math.floor(ms/1000)%60+' сек';
 const campaignOnly=['campaign-panel','campaign-supplies','fusion-panel','field-tools','battle-controls'];
 for(const id of campaignOnly)$(id).hidden=classic;
@@ -102,6 +103,7 @@ function campaignCamp(){
   const save=manager.save,c=save.campaign,done=c.stage===SECTORS.length;
   $('campaign-title').textContent=done?'Кампания пройдена':(c.stage+1)+' / '+SECTORS.length+' · '+SECTORS[c.stage].name;
   $('campaign-progress').value=c.stage;$('campaign-objective').textContent=done?'Все пять стражей побеждены. Начните новый забег с другим seed или повторите этот.':'Найдите выход E, победите стража и вернитесь в лагерь. При эвакуации добыча и опыт сохраняются, сектор можно повторить.';
+  if(!done){const p=enemyLevelProfile(campaignParty(save),c.stage);$('campaign-objective').textContent='Отряд Lv.'+p.partyLevel+' · Враги Lv.'+levelRange(p)+' · Страж Lv.'+p.bossLevel+'. Найдите выход E и победите стража.';}
   $('campaign-record').textContent='Seed '+c.rootSeed+' · Экспедиции: '+save.completed+' · Время в экспедициях: '+duration(c.elapsed)+(c.best===null?'':' · Рекорд: '+duration(c.best));
   $('launch').textContent=done?'Кампания завершена':'Войти в сектор '+(c.stage+1);
   $('reset-campaign').disabled=sm.blocked;
@@ -158,7 +160,7 @@ function hud(){
   $('fuel-number').classList.toggle('overflow',overflow);
   $('fuel-bar').classList.toggle('overflow',overflow);
   $('fuel-bar').setAttribute('aria-valuetext',e.fuel+' / '+e.fuelCapacity+(overflow?' (+'+(e.fuel-e.fuelCapacity)+' сверх номинала)':''));
-  $('exp-info').textContent='SEED '+e.map.seed+' · FLOOR '+e.floor+' · '+e.map.width+' × '+e.map.height;
+  $('exp-info').textContent='SEED '+e.map.seed+(classic?' · FLOOR '+e.floor:' · Враги Lv.'+levelRange(e.enemyLevels)+' · Страж Lv.'+e.enemyLevels.bossLevel)+' · '+e.map.width+' × '+e.map.height;
   renderPartyHud(e.party);
   rows('loot',[['Отряд',e.party.filter(u=>u.hp>0).length+' живых / '+e.party.length+' · макс. 6'],['Победы',e.wins],['Новые существа',e.recruited],['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
   $('retry-save').hidden=(e.fuel>0&&!e.endReason)||e.status!=='ACTIVE';
@@ -225,7 +227,7 @@ function showTooltip(event){
     const stats=[];
     for(const enemy of enemies){
       const target=players.find(u=>u.hp>0);
-      stats.push([enemy.name+' · '+enemy.tier+' · '+enemy.element,'HP '+enemy.hp+'/'+enemy.max_hp+' · MP '+enemy.mp+'/'+enemy.max_mp+' · INIT '+enemy.initiative+(target?' · ATK '+physicalDamage(enemy)+'/'+magicDamage(enemy,target):'')]);
+      stats.push([enemy.name+' · Lv.'+enemy.level+' · '+enemy.tier+' · '+enemy.element,'HP '+enemy.hp+'/'+enemy.max_hp+' · MP '+enemy.mp+'/'+enemy.max_mp+' · INIT '+enemy.initiative+(target?' · ATK '+physicalDamage(enemy)+'/'+magicDamage(enemy,target):'')]);
     }
     if(prediction){
       stats.push(['Раундов',prediction.rounds],['Выжившие',prediction.players.filter(u=>u.hp>0).length+' / '+players.length]);

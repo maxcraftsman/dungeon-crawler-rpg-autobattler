@@ -7,11 +7,11 @@ import {destination} from './movement.js';
 import {reachable} from './event-placer.js';
 
 export const SECTORS=Object.freeze([
-  {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],level:1,count:1,guards:1,reward:90},
-  {name:'Лес сигнала',boss:'Терновый регент',elements:['Nature','Light'],level:1,count:2,guards:2,reward:140},
-  {name:'Кузница эха',boss:'Железный колосс',elements:['Earth','Fire'],level:2,count:3,guards:3,reward:200},
-  {name:'Пустошь зеркал',boss:'Владыка отражений',elements:['Light','Darkness'],level:2,count:4,guards:4,reward:270},
-  {name:'Нуль-реактор',boss:'Нуль-архонт',elements:['Darkness','Fire'],level:3,count:5,guards:5,reward:400}
+  {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],count:1,guards:1,reward:90},
+  {name:'Лес сигнала',boss:'Терновый регент',elements:['Nature','Light'],count:2,guards:2,reward:140},
+  {name:'Кузница эха',boss:'Железный колосс',elements:['Earth','Fire'],count:3,guards:3,reward:200},
+  {name:'Пустошь зеркал',boss:'Владыка отражений',elements:['Light','Darkness'],count:4,guards:4,reward:270},
+  {name:'Нуль-реактор',boss:'Нуль-архонт',elements:['Darkness','Fire'],count:5,guards:5,reward:400}
 ]);
 export const CAMPAIGN_RULES=Object.freeze({...GAME,movementMs:85,battleActionMs:160,objectDensity:.10,fuelAmount:[20,40],scrapAmount:[15,35]});
 export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:7,minRoomSize:3,maxRoomSize:8});
@@ -29,7 +29,16 @@ export function validCampaign(c,ids){
   if(!Object.entries(c.fusion).every(([id,x])=>ids.includes(id)&&n(x?.count,1,2)&&creatureTemplate(x.donor)))return false;
   return Object.entries(SUPPLIES).every(([k,s])=>n(c.supplies[k],0,s.max))&&(c.best===null||n(c.best,0,Number.MAX_SAFE_INTEGER));
 }
-export function levelFor(xp=0){return Math.min(6,1+Math.floor(xp/3));}
+export const MAX_CAMPAIGN_LEVEL=6;
+export function levelFor(xp=0){return Math.min(MAX_CAMPAIGN_LEVEL,1+Math.floor(xp/3));}
+const clampLevel=n=>Math.max(1,Math.min(MAX_CAMPAIGN_LEVEL,n));
+// Snapshot difficulty from the selected party, before generating the location.
+// Common encounters are slightly weaker so that attrition and recruitment remain viable.
+export function enemyLevelProfile(party,stage){
+  if(!party.length||party.some(u=>!Number.isInteger(u.level)||u.level<1||u.level>MAX_CAMPAIGN_LEVEL)||!Number.isInteger(stage)||stage<0||stage>=SECTORS.length)throw Error('Invalid difficulty inputs');
+  const partyLevel=Math.round(party.reduce((sum,u)=>sum+u.level,0)/party.length);
+  return Object.freeze({partyLevel,normalMin:clampLevel(partyLevel-2),normalMax:clampLevel(partyLevel-1),guardLevel:clampLevel(partyLevel-1),bossLevel:clampLevel(partyLevel+(stage===SECTORS.length-1?1:0))});
+}
 export function campaignUnit(template,level=1,fusion=null){
   const unit=instantiate(template),growth=level-1,bonus=fusion?.count??0;
   const max_hp=unit.max_hp+growth*4+bonus*5,max_mp=unit.max_mp+growth*3+bonus*2;
@@ -53,32 +62,34 @@ export function fuse(save,core,donor,persist){
   const next={...save,scrap:save.scrap-cost,creatures,selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp,fusion}};persist(next);return next;
 }
 function sectorSeed(root,stage,attempt){return ((root^Math.imul(stage+1,0x9e3779b9)^Math.imul(attempt+1,0x85ebca6b))>>>0)||1;}
-function enemiesFor(r,stage,count,boss=false){
+function enemiesFor(r,stage,count,profile,levelRng,boss=false){
   const spec=SECTORS[stage],allowed=ACTIVE_CREATURES.filter(t=>stage===0?['D','C'].includes(t.tier):stage===1?t.tier!=='S':true);
   const weights=Object.fromEntries(Object.entries(RARITY_WEIGHTS).filter(([tier])=>allowed.some(t=>t.tier===tier)));
   return Array.from({length:count},(_,i)=>{
     const tier=weighted(r,weights),pool=allowed.filter(t=>t.tier===tier);
     const themed=pool.filter(t=>spec.elements.includes(t.element)),choices=themed.length&&(boss&&i===0||r()<.65)?themed:pool;
-    const template=choices[int(r,0,choices.length-1)],unit=campaignUnit(template,spec.level);
+    const template=choices[int(r,0,choices.length-1)];
+    const level=boss?(i===0?profile.bossLevel:profile.guardLevel):int(levelRng,profile.normalMin,profile.normalMax);
+    const unit=campaignUnit(template,level);
     if(!boss)return unit;
     const bonus=i===0?5+stage*3:stage+1,max_hp=unit.max_hp+bonus;
     return {...unit,name:i===0?spec.boss:unit.name,max_hp,hp:max_hp,physical_power:unit.physical_power+(i===0?stage:0),boss:true};
   });
 }
-export function prepareSector(map,stage){
-  const spec=SECTORS[stage],r=rng(map.attemptSeed^0xe91721d5),seen=reachable(map);
+export function prepareSector(map,stage,profile){
+  const spec=SECTORS[stage],r=rng(map.attemptSeed^0xe91721d5),levelRng=rng(map.attemptSeed^0x4ea83e17),seen=reachable(map);
   const objects=map.objects.filter(o=>o.type!=='MONSTER'),occupied=new Set(objects.map(o=>o.pos));
   const candidates=shuffle([...seen].filter(p=>map.tiles[p]===2&&p!==map.start&&p!==map.exit&&!occupied.has(p)&&[0,1,2,3].every(d=>destination(map,map.start,d)!==p)),r);
   const monsterCount=Math.min(candidates.length,5+stage);
   for(let i=0;i<monsterCount;i++){
-    const p=candidates.pop(),count=stage===0?1:int(r,Math.max(1,spec.count-1),spec.count),creatures=enemiesFor(r,stage,count);
+    const p=candidates.pop(),count=stage===0?1:int(r,Math.max(1,spec.count-1),spec.count),creatures=enemiesFor(r,stage,count,profile,levelRng);
     objects.push({id:map.seed+':'+p,pos:p,type:'MONSTER',collected:false,creatures,creature:creatures[0]});
   }
   const trapCount=Math.min(candidates.length,2+stage);
   for(let i=0;i<trapCount;i++){
     const p=candidates.pop();objects.push({id:map.seed+':'+p,pos:p,type:'TRAP',collected:false,amount:12+stage*3});
   }
-  const boss=enemiesFor(r,stage,spec.guards,true);map.campaignStage=stage;
+  const boss=enemiesFor(r,stage,spec.guards,profile,levelRng,true);map.campaignStage=stage;map.enemyLevels=profile;
   objects.push({id:map.seed+':boss',pos:map.exit,type:'MONSTER',collected:false,boss:true,creatures:boss,creature:boss[0]});
   map.objects=objects;return map;
 }
@@ -94,10 +105,11 @@ export class CampaignManager extends ExpeditionManager{
   constructor(save,persist){super(save,persist,CAMPAIGN_RULES);}
   start(_ignored,config=CAMPAIGN_MAP){
     const c=this.save.campaign;if(c.stage>=SECTORS.length)throw Error('Кампания завершена. Начните новый забег.');
+    const party=campaignParty(this.save),profile=enemyLevelProfile(party,c.stage);
     const e=super.start(sectorSeed(c.rootSeed,c.stage,this.save.completed),config);
-    e.campaignStage=c.stage;e.party=campaignParty(this.save);e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
+    e.campaignStage=c.stage;e.party=party;e.enemyLevels=profile;e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
     for(const k of Object.keys(SUPPLIES))e[k]=supplyOffer(this.save,k).count;
-    prepareSector(e.map,c.stage);this.checkEncounter();return e;
+    prepareSector(e.map,c.stage,profile);this.checkEncounter();return e;
   }
   checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}
   gift(){
@@ -122,7 +134,9 @@ export class CampaignManager extends ExpeditionManager{
       if(!boss)for(const enemy of result.enemies){
         const id=enemy.template_id;if(owned.has(id)||(!e.gifted&&['A','S'].includes(enemy.tier)))continue;
         owned.add(id);capturedIds.push(id);
-        if(party.length<6){party.push(campaignUnit(creatureTemplate(id),Math.max(1,SECTORS[e.campaignStage].level-1)));xp[id]=(party.at(-1).level-1)*3;joined.push(id);}
+        // Keep the captured creature's generated level even when sent directly to the collection.
+        const level=clampLevel(enemy.level);xp[id]=(level-1)*3;
+        if(party.length<6){party.push(campaignUnit(creatureTemplate(id),level));joined.push(id);}
       }
       const selectedParty=[...selectedPartyIds(this.save)];for(const id of joined)if(selectedParty.length<6&&!selectedParty.includes(id))selectedParty.push(id);
       const next={...this.save,creatures:[...owned],selectedParty,selectedCreature:selectedParty[0],campaign:{...c,xp}};

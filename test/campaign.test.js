@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
-import {creatureTemplate,ownedCreatures} from '../src/creatures.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,enemyLevelProfile,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
+import {ACTIVE_CREATURES,creatureTemplate,ownedCreatures} from '../src/creatures.js';
 import {SaveManager,validSave} from '../src/save-manager.js';
 import {Battle,forecastBattle} from '../src/battle.js';
 import {destination} from '../src/movement.js';
@@ -66,4 +66,46 @@ test('real campaign bots navigate seeded maps, fight unmodified bosses and can w
   assert.equal(m.save.campaign.stage,SECTORS.length,'seed '+seed+' should be completable with retries');
   t.diagnostic('seed='+seed+' expeditions='+m.save.completed+' steps='+m.save.campaign.steps+' wins='+m.save.campaign.wins+' species='+m.save.creatures.length);
  }
+});
+
+test('adaptive level profile uses only selected units, bounds and final guardian bonus',()=>{
+  const units=levels=>levels.map(level=>({level}));
+  assert.deepEqual(enemyLevelProfile(units([1,1,1]),0),{partyLevel:1,normalMin:1,normalMax:1,guardLevel:1,bossLevel:1});
+  assert.deepEqual(enemyLevelProfile(units([2,4,6]),2),{partyLevel:4,normalMin:2,normalMax:3,guardLevel:3,bossLevel:4});
+  assert.deepEqual(enemyLevelProfile(units([5,6,6]),4),{partyLevel:6,normalMin:4,normalMax:5,guardLevel:5,bossLevel:6});
+  assert.equal(enemyLevelProfile(units([3]),4).bossLevel,4);
+  assert.throws(()=>enemyLevelProfile([],0));
+});
+test('same location seed scales enemies from starting formation and freezes levels for expedition',()=>{
+  const {m:a}=setup(42),{m:b}=setup(42),{m:c}=setup(42);
+  const ids=b.save.creatures;
+  for(const id of ids)b.save.campaign.xp[id]=15;
+  c.save.campaign.xp[ids[1]]=15;c.save.campaign.xp[ids[2]]=15;c.save.selectedParty=[ids[0]];
+  const low=a.start(),high=b.start(),reserve=c.start();
+  assert.equal(low.map.seed,high.map.seed);assert.deepEqual(low.map.tiles,high.map.tiles);
+  const groups=e=>e.map.objects.filter(o=>o.type==='MONSTER');
+  assert.deepEqual(groups(low).map(o=>[o.pos,o.creatures.map(u=>u.template_id)]),groups(high).map(o=>[o.pos,o.creatures.map(u=>u.template_id)]));
+  assert.ok(groups(low).every(o=>o.creatures.every(u=>u.level===1)));
+  assert.ok(groups(reserve).every(o=>o.creatures.every(u=>u.level===1)));
+  assert.ok(groups(high).filter(o=>!o.boss).every(o=>o.creatures.every(u=>u.level>=4&&u.level<=5)));
+  assert.equal(groups(high).find(o=>o.boss).creatures[0].level,6);
+  assert.equal(high.enemyLevels.partyLevel,6);
+  const before=structuredClone(high.map.objects);
+  for(const u of high.party)u.level=1;
+  assert.deepEqual(high.map.objects,before);assert.ok(Object.isFrozen(high.enemyLevels));
+  assert.ok(b.retreat());
+  for(const id of ids)b.save.campaign.xp[id]=3;
+  const next=b.start();assert.equal(next.enemyLevels.partyLevel,2);assert.equal(next.enemyLevels.bossLevel,2);
+});
+test('recruit level persists both in active formation and full-party reserve',()=>{
+  for(const full of [false,true]){
+    const {m}=setup(42);
+    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,3).map(u=>u.template_id);m.save.creatures.push(...extra);m.save.selectedParty.push(...extra);}
+    const e=m.start(),template=ACTIVE_CREATURES.find(t=>!m.save.creatures.includes(t.template_id)&&t.tier==='D');
+    const enemy={...campaignUnit(template,4),hp:1,initiative:0,physical_power:0,magic_base_damage:0};
+    e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],42);
+    const result=resolve(m);assert.equal(result.status,'VICTORY');
+    assert.equal(levelFor(m.save.campaign.xp[template.template_id]),4);
+    assert.equal(e.party.some(u=>u.template_id===template.template_id&&u.level===4),!full);
+  }
 });
