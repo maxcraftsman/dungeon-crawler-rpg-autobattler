@@ -17,7 +17,7 @@ const server = createServer(async (req, res) => {
     let path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     if (path === '/') path = '/index.html';
     // Serve only the application's public files, not repository metadata.
-    if (!/^\/(?:index\.html|styles\.css|src\/[a-zA-Z0-9_-]+\.js)$/.test(path)) {
+    if (!/^\/(?:(?:index|lab)\.html|(?:styles|game)\.css|src\/[a-zA-Z0-9_-]+\.js)$/.test(path)) {
       res.writeHead(404).end('Not found');
       return;
     }
