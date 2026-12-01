@@ -114,6 +114,10 @@ try{
   await until(()=>evaluate("document.querySelector('#battle-log li')!==null"),'battle action');
   await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'battle resolution',20000);
   await fitSizes('classic battle');
+  // Stress the exact six-versus-six card geometry without modifying battle state.
+  await evaluate("for(const id of ['battle-player','battle-enemy']){const team=document.getElementById(id),unit=team.querySelector('.fighter-unit');for(let i=1;i<6;i++){const clone=unit.cloneNode(true);clone.dataset.layoutFixture='true';clone.querySelector('h3').textContent='Нуль-архонт';clone.querySelector('.muted').textContent='Инициатива 12 · Дробящий удар / Спектральный импульс (10 MP) · Наследие: Терновая ярость';team.append(clone);}}true");
+  await fitSizes('six-versus-six battle layout');
+  await evaluate("document.querySelectorAll('[data-layout-fixture]').forEach(x=>x.remove());true");
   assert.ok(await evaluate("['VICTORY','DEFEAT'].includes(document.querySelector('#battle-state').textContent)"));
   await evaluate("document.querySelector('#battle-next').click();true");
   await until(()=>evaluate("!document.querySelector('#expedition').hidden || !document.querySelector('#results').hidden || !document.querySelector('#battle').hidden"),'post battle');

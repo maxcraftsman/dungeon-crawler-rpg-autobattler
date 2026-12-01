@@ -70,7 +70,7 @@ body.game-app{position:relative;display:flex;flex-direction:column;gap:8px;width
 .game-app #field{width:min(100cqw,100cqh);height:min(100cqw,100cqh);max-width:100%;max-height:100%;aspect-ratio:1;object-fit:contain}
 .game-app .map-hint{margin:0}
 .game-app .legend{gap:5px 12px;margin:0;font-size:10px}
-.game-app .exp-grid aside{min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) 165px;gap:8px;align-items:stretch}
+.game-app .exp-grid aside{min-height:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:minmax(0,1fr) 210px;gap:8px;align-items:stretch}
 .game-app .exp-grid aside>.panel{min-width:0;min-height:0}
 .game-app .exp-grid aside>.panel h2{margin:0 0 5px}
 .game-app .fuel-number{font-size:22px}
@@ -110,3 +110,5 @@ body.game-app{position:relative;display:flex;flex-direction:column;gap:8px;width
 .game-app .result{width:min(900px,100%);max-width:none;margin:0;padding:20px}
 .game-app .result dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 20px;margin:14px 0}
 .game-app .result dl div{padding:8px 0}
+
+.game-app .exp-grid aside>.panel:last-child{display:flex;flex-direction:column;justify-content:flex-start}.game-app .exp-grid aside>.panel:last-child .dpad{align-self:center;flex-shrink:0}.game-app #minimap{width:160px;height:160px;max-height:160px}
