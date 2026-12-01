@@ -1,0 +1,129 @@
+"""Build the level-one catalog using the existing CreatureGenerator (Python 3.10+)."""
+from collections import Counter
+from dataclasses import asdict
+import json
+from pathlib import Path
+from creature_generator import CreatureGenerator, PROFILES, ELEMENTS, TIERS, WEIGHTS
+
+GENERATOR_COMMIT = "ee88bff32fc813454621a45836909dec9d50fdc4"
+NAMES = {
+    "Dragon": [
+        "Solwyrm",
+        "Noctwyrm",
+        "Tidewyrm",
+        "Emberwyrm",
+        "Thornwyrm",
+        "Granwyrm"
+    ],
+    "Beast": [
+        "Dawnclaw",
+        "Duskfang",
+        "Frostpaw",
+        "Ashfang",
+        "Briarhide",
+        "Stonehoof"
+    ],
+    "Insect": [
+        "Glowmoth",
+        "Shadefly",
+        "Crystalwasp",
+        "Cinderhornet",
+        "Acidmantis",
+        "Obsidianbeetle"
+    ],
+    "Bird": [
+        "Sunplume",
+        "Eclipsewing",
+        "Frostfeather",
+        "Flarewing",
+        "Leafwing",
+        "Dunefalcon"
+    ],
+    "Demon": [
+        "Luxbane",
+        "Voidfiend",
+        "Frostfiend",
+        "Hellflare",
+        "Blightfiend",
+        "Riftfiend"
+    ],
+    "Fish": [
+        "Pearlfin",
+        "Inkfin",
+        "Tidefin",
+        "Boilfin",
+        "Venomfin",
+        "Coralfin"
+    ],
+    "Plant": [
+        "Sunbloom",
+        "Nightroot",
+        "Frostvine",
+        "Emberseed",
+        "Briarthorn",
+        "Rockroot"
+    ],
+    "Undead": [
+        "Dawnwraith",
+        "Soulshade",
+        "Gravefrost",
+        "Ashwraith",
+        "Rotspore",
+        "Bonequake"
+    ],
+    "Construct": [
+        "Prismcore",
+        "Nullcore",
+        "Cryocore",
+        "Thermocore",
+        "Biocore",
+        "Gravelcore"
+    ]
+}
+EXCLUDED = ["Dragon:Water","Beast:Light","Insect:Earth","Construct:Darkness"]
+STARTER = {
+    "species_id": "aquand",
+    "name": "Aquand",
+    "creature_type": "Dragon",
+    "element": "Water",
+    "level": 1,
+    "stage": "BABY",
+    "max_hp": 10,
+    "hp": 10,
+    "max_mp": 10,
+    "mp": 10,
+    "initiative": 6
+}
+QUOTA = ["D"] * 30 + ["C"] * 12 + ["B"] * 5 + ["A"] * 2 + ["S"]
+
+def build():
+    generator = CreatureGenerator(42)
+    pairs = [(kind, element) for kind in PROFILES for element in ELEMENTS
+             if f"{kind}:{element}" not in EXCLUDED]
+    active_ids = [generator.generate(1, kind, element, QUOTA[(i * 17) % 50]).template_id
+                  for i, (kind, element) in enumerate(pairs)]
+    templates = []
+    for kind in PROFILES:
+        for index, element in enumerate(ELEMENTS):
+            for tier in TIERS:
+                creature = asdict(generator.generate(1, kind, element, tier))
+                creature.update(name=NAMES[kind][index], stage="BABY")
+                templates.append(creature)
+    by_id = {c["template_id"]: c for c in templates}
+    active = [by_id[ident] for ident in active_ids]
+    assert len(templates) == len(by_id) == 270
+    assert len(active) == len(set(active_ids)) == 50
+    assert len({c["magic_ability"] for c in active}) == 50
+    assert Counter(c["tier"] for c in active) == Counter(QUOTA)
+    assert all(c["level"] == 1 and c["hp"] == c["max_hp"] and
+               c["mp"] == c["max_mp"] and c["magic_mp_cost"] <= c["max_mp"]
+               for c in templates)
+    return dict(schema_version=1, generator_commit=GENERATOR_COMMIT, level=1,
+                rarity_weights=WEIGHTS, starter=STARTER,
+                active_template_ids=active_ids, templates=templates)
+
+if __name__ == "__main__":
+    path = Path(__file__).resolve().parents[1] / "src/data/creature_catalog.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(build(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    print("OK: 50 active creatures, 270 templates, Aquand preserved separately")
