@@ -8,6 +8,7 @@ export const DEFAULT=Object.freeze({
   "maxRoomSize": 11,
   "spacing": 2,
   "cellStep": 3,
+  "corridorWidth": 1,
   "loopChance": 0.15,
   "maxAttempts": 20
 });

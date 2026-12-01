@@ -1,6 +1,7 @@
 export const GAME = Object.freeze({
   movementMs: 145,
   scrapGrowthPerFloor: 0.25,
+  bossFloors: [], // Optional explicitly configured boss rooms; no combat.
   objectDensity: 0.075,
   fuelAmount: [10, 30],
   scrapAmount: [5, 25],
