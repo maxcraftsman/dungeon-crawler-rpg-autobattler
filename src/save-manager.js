@@ -1,0 +1,33 @@
+export const SAVE_KEY = 'digital-ruins.save.v1';
+export function freshSave() {
+  return {version:1,scrap:0,artifacts:[],upgrades:{fuel:0,vision:0},completed:0,lastResult:null};
+}
+export function validSave(s) {
+  return s?.version===1 && Number.isSafeInteger(s.scrap) && s.scrap>=0 &&
+    Array.isArray(s.artifacts) && s.artifacts.every(a=>typeof a?.id==='string' && typeof a.name==='string' && typeof a.description==='string' && typeof a.rarity==='string') &&
+    new Set(s.artifacts.map(a=>a.id)).size===s.artifacts.length &&
+    ['fuel','vision'].every(k=>Number.isInteger(s.upgrades?.[k])&&s.upgrades[k]>=0&&s.upgrades[k]<=4) &&
+    Number.isSafeInteger(s.completed)&&s.completed>=0 &&
+    (s.lastResult===null || (typeof s.lastResult==='object' && s.lastResult.id===s.completed));
+}
+export class SaveManager {
+  constructor(storage) { this.storage=storage; this.warning=''; this.blocked=false; }
+  load() {
+    try {
+      const raw=this.storage.getItem(SAVE_KEY);
+      if(raw===null)return freshSave();
+      const saved=JSON.parse(raw);
+      if(!validSave(saved))throw Error('Invalid save format');
+      return saved;
+    } catch(e) {
+      this.warning='Сохранение недоступно или повреждено: '+e.message;
+      this.blocked=true;
+      return freshSave();
+    }
+  }
+  write(save) {
+    if(this.blocked)throw Error('Сохранение заблокировано: '+this.warning);
+    if(!validSave(save))throw Error('Invalid save');
+    this.storage.setItem(SAVE_KEY,JSON.stringify(save));
+  }
+}
