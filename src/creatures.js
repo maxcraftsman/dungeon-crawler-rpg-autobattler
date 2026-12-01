@@ -22,3 +22,19 @@ export function elementMultiplier(attacker,target){
   if(!Object.hasOwn(ELEMENT_ADVANTAGE,attacker)||!Object.hasOwn(ELEMENT_ADVANTAGE,target))throw Error('Unknown element');
   return ELEMENT_ADVANTAGE[attacker]===target?2:ELEMENT_ADVANTAGE[target]===attacker ? .5 : 1;
 }
+
+const templates=new Map([STARTER,...ACTIVE_CREATURES].map(u=>[u.template_id,u]));
+export function creatureTemplate(id){return templates.get(id)??null;}
+export function ownedCreatures(save){return save.creatures??['aquand'];}
+export function selectedCreature(save){return instantiate(creatureTemplate(save.selectedCreature??'aquand')??STARTER);}
+export function selectOwned(save,id,persist){
+  if(!ownedCreatures(save).includes(id)||!creatureTemplate(id))return null;
+  if((save.selectedCreature??'aquand')===id)return save;
+  const next={...save,creatures:[...ownedCreatures(save)],selectedCreature:id};
+  persist(next);return next;
+}
+export function recruit(save,id,persist){
+  if(!creatureTemplate(id)||ownedCreatures(save).includes(id))return null;
+  const next={...save,creatures:[...ownedCreatures(save),id],selectedCreature:save.selectedCreature??'aquand'};
+  persist(next);return next;
+}

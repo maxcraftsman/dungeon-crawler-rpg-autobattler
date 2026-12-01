@@ -48,3 +48,13 @@ export class Battle {
     return {status:this.status,player:{...this.player},enemy:{...this.enemy}};
   }
 }
+
+export function encounterSeed(mapSeed,position){return (mapSeed^Math.imul(position+1,0x85ebca6b))>>>0;}
+export function forecastBattle(player,enemy,seed){
+  const b=new Battle(player,enemy,seed);
+  for(let i=0;i<10000&&b.status==='ACTIVE';i++)b.step();
+  if(b.status==='ACTIVE')return null;
+  const finalHP=b.player.hp,enemyHP=b.enemy.hp,rounds=b.round;
+  const result=b.finish();
+  return {status:result.status,rounds,finalHP,enemyHP,recoveredHP:result.player.hp,recoveredMP:result.player.mp};
+}
