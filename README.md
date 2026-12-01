@@ -1,6 +1,6 @@
 # Digital Ruins — EP campaign
 
-A finite, replayable experimental campaign inspired by Digimon World 2, using original Digital Ruins content. Five procedurally generated sectors, guardians, collection, evolution, fusion, tactics, consumables, upgrades, extraction and final victory. Target playtime about 30 minutes (design target; not a measured human playthrough).
+A finite, replayable experimental campaign inspired by Digimon World 2, using original Digital Ruins content. Start with Aquand alone and recruit a party through battle. Five procedurally generated sectors, guardians, collection, evolution, fusion, tactics, consumables, upgrades, extraction and final victory. Target playtime about 30 minutes (design target; not a measured human playthrough).
 
 Run `npm start` and open http://127.0.0.1:8000/. The classic infinite sandbox is available at http://127.0.0.1:8000/?classic=1 and Dungeon Lab at /lab.html. Saves are separate.
 

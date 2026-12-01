@@ -10,7 +10,7 @@ import {purchase} from '../src/upgrade-manager.js';
 function setup(seed=42){let saved;const m=new CampaignManager(newCampaign(seed),s=>{assert.ok(validSave(s));assert.ok(validCampaign(s.campaign,ownedCreatures(s)));saved=structuredClone(s);});return {m,saved:()=>saved};}
 function resolve(m){for(let i=0;m.exp.battle?.status==='ACTIVE'&&i<1000;i++)m.battleStep();if(m.exp.battle)return m.finishBattle();}
 test('EP deterministic starter, isolated and validated save',()=>{
-  const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.equal(a.selectedParty.length,3);assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
+  const a=newCampaign(42);assert.deepEqual(a,newCampaign(42));assert.deepEqual(a.selectedParty,['aquand']);assert.deepEqual(a.creatures,['aquand']);assert.ok(validCampaign(a.campaign,a.creatures));assert.ok(!validCampaign({...a.campaign,stage:9},a.creatures));
   const store=new Map(),storage={getItem:k=>store.get(k)??null,setItem:(k,v)=>store.set(k,v)};
   const sm=new SaveManager(storage,'ep',s=>validCampaign(s.campaign,s.creatures));sm.write(a);assert.deepEqual(sm.load(),a);assert.equal(new SaveManager(storage).load().scrap,0);
 });
@@ -23,7 +23,7 @@ test('sectors always generate a reachable boss, seeded encounters and single foe
   }
 });
 test('fusion consumes donor, retains inherited spell and upgrades persist',()=>{
-  const a=newCampaign(12),[core,donor]=a.creatures;a.scrap=500;a.campaign.xp[core]=3;
+  const a=newCampaign(12),core='aquand',donor=ACTIVE_CREATURES[0].template_id;a.creatures.push(donor);a.selectedParty.push(donor);a.scrap=500;a.campaign.xp[core]=3;
   const s=fuse(a,core,donor,()=>{});assert.ok(s);assert.ok(!s.creatures.includes(donor));assert.ok(!s.selectedParty.includes(donor));
   const unit=campaignParty(s).find(u=>u.template_id===core);assert.equal(unit.level,2);assert.ok(unit.inheritedSpell);assert.equal(unit.max_hp,creatureTemplate(core).max_hp+9);
   assert.equal(fuse(a,donor,core,()=>{}),null);assert.equal(buySupply(s,'gifts',()=>{}).campaign.supplies.gifts,1);
@@ -67,7 +67,7 @@ test('real campaign bots navigate seeded maps, fight unmodified bosses and can w
       if(e.battle){if(e.gifts>0&&!e.encounter.boss)m.gift();if(e.encounter.boss)e.battle.policy='focus';resolve(m);continue;}
       if(e.medkits&&e.party.some(u=>u.hp===0||u.hp<u.max_hp*.5))m.repair();
       const others=e.map.objects.filter(o=>o.type==='MONSTER'&&!o.boss&&!o.collected).map(o=>({o,h:routeHint(e.map,e.position,o.pos)})).filter(x=>x.h).sort((a,b)=>a.h.steps-b.h.steps);
-      const target=e.wins<3&&others[0]&&e.fuel>65?others[0].o.pos:e.map.exit;
+      const target=m.trainingTarget()?.pos??(e.wins<3&&others[0]&&e.fuel>65?others[0].o.pos:e.map.exit);
       const h=routeHint(e.map,e.position,target);if(!h||h.direction===null){m.retreat();break;}m.move(h.direction);
     }
     if(e.status==='ACTIVE')m.retreat();
@@ -89,7 +89,7 @@ test('same location seed scales enemies from starting formation and freezes leve
   const {m:a}=setup(42),{m:b}=setup(42),{m:c}=setup(42);
   const ids=b.save.creatures;
   for(const id of ids)b.save.campaign.xp[id]=15;
-  c.save.campaign.xp[ids[1]]=15;c.save.campaign.xp[ids[2]]=15;c.save.selectedParty=[ids[0]];
+  const extra=ACTIVE_CREATURES.slice(0,2).map(u=>u.template_id);c.save.creatures.push(...extra);for(const id of extra)c.save.campaign.xp[id]=15;c.save.selectedParty=[ids[0]];
   const low=a.start(),high=b.start(),reserve=c.start();
   assert.equal(low.map.seed,high.map.seed);assert.deepEqual(low.map.tiles,high.map.tiles);
   const groups=e=>e.map.objects.filter(o=>o.type==='MONSTER');
@@ -109,12 +109,30 @@ test('same location seed scales enemies from starting formation and freezes leve
 test('recruit level persists both in active formation and full-party reserve',()=>{
   for(const full of [false,true]){
     const {m}=setup(42);
-    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,3).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
+    if(full){const extra=ACTIVE_CREATURES.filter(u=>!m.save.creatures.includes(u.template_id)).slice(0,5).map(u=>u.template_id);m.save.creatures=[...m.save.creatures,...extra];m.save.selectedParty=[...m.save.selectedParty,...extra];}
     const e=m.start(),template=ACTIVE_CREATURES.find(t=>!m.save.creatures.includes(t.template_id)&&t.tier==='D');
     const enemy={...campaignUnit(template,4),hp:1,initiative:0,physical_power:0,magic_base_damage:0};
     e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],42);
     const result=resolve(m);assert.equal(result.status,'VICTORY');
     assert.equal(levelFor(m.save.campaign.xp[template.template_id]),4);
     assert.equal(e.party.some(u=>u.template_id===template.template_id&&u.level===4),!full);
+  }
+});
+
+test('solo Aquand recruits first ally through real movement and combat on 100 seeds',()=>{
+  for(let seed=1;seed<=100;seed++){
+    const {m}=setup(seed),e=m.start();
+    assert.equal(e.party.length,1);assert.equal(e.party[0].template_id,'aquand');assert.equal(e.party[0].hp,10);
+    const training=e.map.objects.filter(o=>o.training);
+    assert.equal(training.length,2,'training encounters seed '+seed);
+    assert.equal(new Set(training.map(o=>o.creature.template_id)).size,2);
+    for(const o of training){assert.equal(o.creature.tier,'D');assert.equal(o.creature.element,'Fire');assert.equal(o.creature.level,1);}
+    for(let i=0;i<60&&e.status==='ACTIVE'&&e.party.length<3;i++){
+      if(e.battle){const result=resolve(m);assert.equal(result.status,'VICTORY','training defeat seed '+seed);continue;}
+      if(e.medkits&&e.party.some(u=>u.hp<u.max_hp*.6))m.repair();
+      const target=m.trainingTarget();assert.ok(target,'missing training target seed '+seed);
+      const h=routeHint(e.map,e.position,target.pos);assert.ok(h&&h.direction!==null,'unreachable training seed '+seed);m.move(h.direction);
+    }
+    assert.equal(e.party.length,3,'recruitment seed '+seed);assert.equal(m.save.creatures.length,3);
   }
 });

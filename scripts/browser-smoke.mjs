@@ -203,7 +203,7 @@ try{
   await evaluate("document.querySelector('#seed').value='123';document.querySelector('#corridor-width').value='2';document.querySelector('#form').requestSubmit();true");
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID' && document.querySelector('#subtitle').textContent.includes('123')"),'wide corridor lab');
   await send('Page.navigate',{url:base},sessionId);
-  await until(()=>evaluate("!document.querySelector('#campaign-panel').hidden && document.querySelectorAll('#active-creature option').length===3"),'EP campaign camp');
+  await until(()=>evaluate("!document.querySelector('#campaign-panel').hidden && document.querySelectorAll('#active-creature option').length===1"),'EP campaign camp');
   for(const tab of ['workshop-panel','campaign-supplies','fusion-panel','artifacts-panel','catalog-panel']){
     await evaluate("document.querySelector('[data-camp-tab="+tab+"]').click();true");await fitSizes('EP camp '+tab);
   }

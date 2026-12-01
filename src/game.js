@@ -103,7 +103,7 @@ function campaignCamp(){
   const save=manager.save,c=save.campaign,done=c.stage===SECTORS.length;
   $('campaign-title').textContent=done?'Кампания пройдена':(c.stage+1)+' / '+SECTORS.length+' · '+SECTORS[c.stage].name;
   $('campaign-progress').value=c.stage;$('campaign-objective').textContent=done?'Все пять стражей побеждены. Начните новый забег с другим seed или повторите этот.':'Найдите выход E, победите стража и вернитесь в лагерь. При эвакуации добыча и опыт сохраняются, сектор можно повторить.';
-  if(!done){const p=enemyLevelProfile(campaignParty(save),c.stage);$('campaign-objective').textContent='Отряд Lv.'+p.partyLevel+' · Враги Lv.'+levelRange(p)+' · Страж Lv.'+p.bossLevel+'. Найдите выход E и победите стража.';}
+  if(!done){const p=enemyLevelProfile(campaignParty(save),c.stage);$('campaign-objective').textContent='Отряд Lv.'+p.partyLevel+' · Враги Lv.'+levelRange(p)+' · Страж Lv.'+p.bossLevel+(c.stage===0&&save.creatures.length===1?'. Приручите первых союзников: следуйте к бирюзовым монстрам.':'. Найдите выход E и победите стража.');}
   $('campaign-record').textContent='Seed '+c.rootSeed+' · Экспедиции: '+save.completed+' · Время в экспедициях: '+duration(c.elapsed)+(c.best===null?'':' · Рекорд: '+duration(c.best));
   $('launch').textContent=done?'Кампания завершена':'Войти в сектор '+(c.stage+1);
   $('reset-campaign').disabled=sm.blocked;
@@ -164,7 +164,7 @@ function hud(){
   renderPartyHud(e.party);
   rows('loot',[['Отряд',e.party.filter(u=>u.hp>0).length+' живых / '+e.party.length+' · макс. 6'],['Победы',e.wins],['Новые существа',e.recruited],['Scrap',e.scrap],['Награда этажа','×'+e.map.rewardMultiplier.toFixed(2)],['Топливо найдено',e.fuelFound],['Артефакты',e.artifacts.length],['Шаги',e.steps],['Исследовано',e.previousExplored+e.fog.reduce((n,v)=>n+(v>0),0)]]);
   $('retry-save').hidden=(e.fuel>0&&!e.endReason)||e.status!=='ACTIVE';
-  if(!classic){const hint=routeHint(e.map,e.position);$('field-tools-info').textContent='Сектор '+(e.campaignStage+1)+' / '+SECTORS.length+' · '+SECTORS[e.campaignStage].name+' · Выход: '+(hint?(['↑','→','↓','←'][hint.direction]??'здесь')+' / '+hint.steps+' шагов':'нет маршрута')+' · Защита: '+e.shields+' · Приманки: '+e.gifts;$('repair').textContent='Ремонт ('+e.medkits+')';$('repair').disabled=e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp)||!!e.endReason;$('retreat').disabled=!!e.endReason;}
+  if(!classic){const target=manager.trainingTarget(),hint=routeHint(e.map,e.position,target?.pos??e.map.exit);$('field-tools-info').textContent='Сектор '+(e.campaignStage+1)+' / '+SECTORS.length+' · '+SECTORS[e.campaignStage].name+(target?' · Союзник: ':' · Выход: ')+(hint?(['↑','→','↓','←'][hint.direction]??'здесь')+' / '+hint.steps+' шагов':'нет маршрута')+' · Защита: '+e.shields+' · Приманки: '+e.gifts;$('repair').textContent='Ремонт ('+e.medkits+')';$('repair').disabled=e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp)||!!e.endReason;$('retreat').disabled=!!e.endReason;}
 }
 function render(){hideTooltip();drawField($('field'),manager.exp);drawMinimap($('minimap'),manager.exp);hud();}
 function results(r){
@@ -218,7 +218,7 @@ function showTooltip(event){
     if(!forecast){hideTooltip();return;}
     const {enemies,players,prediction}=forecast;
     const title=document.createElement('strong'),meta=document.createElement('p'),outcome=document.createElement('div'),detail=document.createElement('div');
-    title.textContent=monster.boss?'Страж сектора · '+enemies[0].name:enemies.length===1?enemies[0].name:'Группа противников · '+enemies.length;
+    title.textContent=monster.boss?'Страж сектора · '+enemies[0].name:monster.training?'Кандидат в отряд · '+enemies[0].name:enemies.length===1?enemies[0].name:'Группа противников · '+enemies.length;
     meta.className='muted';meta.textContent='Ваш отряд: '+players.filter(u=>u.hp>0).length+' / '+players.length+' · Противники: '+enemies.length;
     const win=prediction?.status==='VICTORY';
     outcome.className='forecast-result '+(prediction?(win?'win':'loss'):'');

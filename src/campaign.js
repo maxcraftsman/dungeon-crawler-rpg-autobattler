@@ -18,8 +18,7 @@ export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:
 export const SUPPLIES=Object.freeze({gifts:{name:'Приманки',cost:65,base:2,max:3},medkits:{name:'Ремкомплекты',cost:80,base:1,max:3},shields:{name:'Защита от ловушек',cost:60,base:1,max:2}});
 export function newCampaign(seed=newSeed(),best=null){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
-  const r=rng(seed),pool=shuffle(ACTIVE_CREATURES.filter(u=>['D','C'].includes(u.tier)),r);
-  const ids=['aquand',pool[0].template_id,pool[1].template_id];
+  const ids=['aquand'];
   return {...freshSave(),scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
 }
 export function validCampaign(c,ids){
@@ -76,11 +75,34 @@ function enemiesFor(r,stage,count,profile,levelRng,boss=false){
     return {...unit,name:i===0?spec.boss:unit.name,max_hp,hp:max_hp,physical_power:unit.physical_power+(i===0?stage:0),boss:true};
   });
 }
+// In the first sector reserve two approachable D-tier Fire encounters.
+ // Both use unmodified creature templates and the normal adaptive level profile.
+function trainingEncounters(map,profile,r,levelRng,seen,occupied){
+  const pool=shuffle(ACTIVE_CREATURES.filter(t=>t.tier==='D'&&t.element==='Fire'&&t.physical_power+t.physical_base_damage<=2),r);
+  const startRoom=map.rooms.find(room=>room.type==='START');
+  const cells=[...seen].filter(p=>p!==map.start&&p!==map.exit&&map.tiles[p]===2&&!occupied.has(p))
+    .map(p=>({p,h:routeHint(map,map.start,p)})).filter(x=>x.h&&x.h.steps>=2)
+    .sort((a,b)=>a.h.steps-b.h.steps||a.p-b.p);
+  const inside=p=>startRoom&&p%map.width>=startRoom.x&&p%map.width<startRoom.x+startRoom.w&&Math.floor(p/map.width)>=startRoom.y&&Math.floor(p/map.width)<startRoom.y+startRoom.h;
+  const first=cells.find(x=>inside(x.p)&&x.h.steps===2)??cells[0];
+  if(!first||!pool.length)return [];
+  // Prefer a second encounter at distance 3–6, away from the first approach.
+  const second=cells.find(x=>x.p!==first.p&&x.h.steps>=Math.max(3,first.h.steps+1)&&routeHint(map,first.p,x.p)?.steps>=2)
+    ??cells.find(x=>x.p!==first.p&&routeHint(map,first.p,x.p)?.steps>=2);
+  return [first,second].filter(Boolean).map(({p},i)=>{
+    const creature=campaignUnit(pool[i%pool.length],int(levelRng,profile.normalMin,profile.normalMax));
+    return {id:map.seed+':'+p,pos:p,type:'MONSTER',collected:false,training:true,trainingOrder:i,creatures:[creature],creature};
+  });
+}
 export function prepareSector(map,stage,profile){
   const spec=SECTORS[stage],r=rng(map.attemptSeed^0xe91721d5),levelRng=rng(map.attemptSeed^0x4ea83e17),seen=reachable(map);
   const objects=map.objects.filter(o=>o.type!=='MONSTER'),occupied=new Set(objects.map(o=>o.pos));
-  const candidates=shuffle([...seen].filter(p=>map.tiles[p]===2&&p!==map.start&&p!==map.exit&&!occupied.has(p)&&[0,1,2,3].every(d=>destination(map,map.start,d)!==p)),r);
-  const monsterCount=Math.min(candidates.length,5+stage);
+  const training=stage===0?trainingEncounters(map,profile,rng(map.attemptSeed^0x3e1172a1),levelRng,seen,occupied):[];
+  // Keep the immediate approach clear of unrelated fights and traps.
+  for(const o of training){objects.push(o);occupied.add(o.pos);}
+  const safeRadius=training.length?Math.max(4,...training.map(o=>routeHint(map,map.start,o.pos).steps+1)):1;
+  const candidates=shuffle([...seen].filter(p=>map.tiles[p]===2&&p!==map.start&&p!==map.exit&&!occupied.has(p)&&[0,1,2,3].every(d=>destination(map,map.start,d)!==p)&&(!training.length||routeHint(map,map.start,p).steps>safeRadius)),r);
+  const monsterCount=Math.min(candidates.length,5+stage-training.length);
   for(let i=0;i<monsterCount;i++){
     const p=candidates.pop(),count=stage===0?1:int(r,Math.max(1,spec.count-1),spec.count),creatures=enemiesFor(r,stage,count,profile,levelRng);
     objects.push({id:map.seed+':'+p,pos:p,type:'MONSTER',collected:false,creatures,creature:creatures[0]});
@@ -110,6 +132,10 @@ export class CampaignManager extends ExpeditionManager{
     e.campaignStage=c.stage;e.party=party;e.enemyLevels=profile;e.startedAt=Date.now();e.gifted=false;e.bossCleared=false;
     for(const k of Object.keys(SUPPLIES))e[k]=supplyOffer(this.save,k).count;
     prepareSector(e.map,c.stage,profile);this.checkEncounter();return e;
+  }
+  trainingTarget(){
+    const e=this.exp;if(!e||e.campaignStage!==0||e.party.length>=3)return null;
+    return e.map.objects.find(o=>o.training&&!o.collected&&!ownedCreatures(this.save).includes(o.creature.template_id))??null;
   }
   checkEncounter(){const e=this.exp;if(e?.campaignStage===undefined)return false;const found=super.checkEncounter();if(found)e.gifted=false;return found;}
   gift(){
