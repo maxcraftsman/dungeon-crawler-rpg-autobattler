@@ -1,6 +1,13 @@
 import {VISIBLE,EXPLORED,roomAt} from './vision.js';
 const TILE=48,VIEW=16;
-const COLORS={FUEL:'#e8bc66',SCRAP:'#b3c5ce',ARTIFACT:'#cfa5ff',MONSTER:'#d36d79'};
+const COLORS={
+  wall:'#0b1220',wallAccent:'#16263a',
+  corridor:'#5f8fb3',corridorBorder:'#8bb7d6',
+  room:'#79b8b0',roomBorder:'#b7e3de',
+  exploredOverlay:'#08101966',
+  exitVisible:'#68e0ca',exitExplored:'#3f7b73',
+  FUEL:'#e8bc66',SCRAP:'#d7dde2',ARTIFACT:'#cfa5ff',MONSTER:'#d36d79'
+};
 const pos=(p,w)=>({x:p%w,y:Math.floor(p/w)});
 export function cameraOrigin(map,p,view=VIEW){
   const {x,y}=pos(p,map.width),room=roomAt(map,p);
@@ -26,12 +33,25 @@ export function drawField(canvas,e,animation=null){
     for(let x=Math.max(0,Math.floor(ox));x<Math.min(m.width,Math.ceil(ox+VIEW));x++){
       const p=y*m.width+x,f=e.fog[p];if(!f)continue;
       const [xx,yy]=at(p);
-      ctx.fillStyle=m.tiles[p]?(m.tiles[p]===2?'#314c50':'#263d4c'):'#162432';
-      ctx.fillRect(xx+.7,yy+.7,TILE-1.4,TILE-1.4);
-      if(!m.tiles[p]){ctx.fillStyle='#1f3140';ctx.fillRect(xx+2,yy+2,TILE-4,5);}
-      if(f===EXPLORED){ctx.fillStyle='#080d14bb';ctx.fillRect(xx,yy,TILE,TILE);}
+      if(!m.tiles[p]){
+        ctx.fillStyle=COLORS.wall;
+        ctx.fillRect(xx,yy,TILE,TILE);
+        ctx.fillStyle=COLORS.wallAccent;
+        ctx.fillRect(xx+2,yy+2,TILE-4,6);
+        ctx.fillRect(xx+2,yy+TILE-8,TILE-4,4);
+      }else{
+        const isRoom=m.tiles[p]===2;
+        ctx.fillStyle=isRoom?COLORS.room:COLORS.corridor;
+        ctx.fillRect(xx+1,yy+1,TILE-2,TILE-2);
+        ctx.strokeStyle=isRoom?COLORS.roomBorder:COLORS.corridorBorder;
+        ctx.lineWidth=2;
+        ctx.strokeRect(xx+2,yy+2,TILE-4,TILE-4);
+        ctx.fillStyle='rgba(255,255,255,0.05)';
+        ctx.fillRect(xx+4,yy+4,TILE-8,TILE-8);
+      }
+      if(f===EXPLORED){ctx.fillStyle=COLORS.exploredOverlay;ctx.fillRect(xx,yy,TILE,TILE);}
     }
-  if(e.fog[m.exit]){const [x,y]=at(m.exit);ctx.strokeStyle=e.fog[m.exit]===VISIBLE?'#68e0ca':'#375b55';ctx.lineWidth=2;ctx.strokeRect(x+8,y+8,TILE-16,TILE-16);ctx.font='bold 14px monospace';ctx.fillStyle=ctx.strokeStyle;ctx.textAlign='center';ctx.fillText('E',x+TILE/2,y+TILE/2+5);}
+  if(e.fog[m.exit]){const [x,y]=at(m.exit);ctx.fillStyle='#102b32';ctx.fillRect(x+8,y+8,TILE-16,TILE-16);ctx.strokeStyle=e.fog[m.exit]===VISIBLE?COLORS.exitVisible:COLORS.exitExplored;ctx.lineWidth=3;ctx.strokeRect(x+8,y+8,TILE-16,TILE-16);ctx.font='bold 14px monospace';ctx.fillStyle=ctx.strokeStyle;ctx.textAlign='center';ctx.fillText('E',x+TILE/2,y+TILE/2+5);}
   for(const d of m.doors??[]){if(!d.discovered||(!e.fog[d.a]&&!e.fog[d.b]))continue;const [x,y]=at(d.a),[xx,yy]=at(d.b),mx=(x+xx+TILE)/2,my=(y+yy+TILE)/2;ctx.strokeStyle=d.open?'#406c64':'#cfa5ff';ctx.lineWidth=4;ctx.beginPath();if(x===xx){ctx.moveTo(mx-15,my);ctx.lineTo(mx+15,my);}else{ctx.moveTo(mx,my-15);ctx.lineTo(mx,my+15);}ctx.stroke();}
   for(const o of m.objects){if(o.collected||e.fog[o.pos]!==VISIBLE)continue;const [x,y]=at(o.pos);ctx.save();ctx.translate(x+TILE/2,y+TILE/2);ctx.fillStyle=COLORS[o.type];ctx.strokeStyle=COLORS[o.type];ctx.lineWidth=2;if(o.type==='FUEL'){ctx.fillRect(-8,-11,16,22);ctx.fillRect(1,-15,6,5);ctx.fillStyle='#694b2c';ctx.fillRect(-4,-6,8,12);}else if(o.type==='SCRAP'){ctx.fillRect(-11,-5,18,8);ctx.rotate(-.5);ctx.fillRect(-8,-7,15,7);}else if(o.type==='ARTIFACT'){ctx.rotate(Math.PI/4);ctx.fillRect(-8,-8,16,16);ctx.strokeRect(-11,-11,22,22);}else{ctx.beginPath();ctx.arc(0,0,11,0,Math.PI*2);ctx.fill();ctx.fillStyle='#432b3a';ctx.fillRect(-6,-3,4,4);ctx.fillRect(2,-3,4,4);}ctx.restore();}
   ctx.save();ctx.translate((px+.5-ox)*TILE,(py+.5-oy)*TILE);ctx.rotate(e.dir*Math.PI/2);
@@ -45,7 +65,9 @@ export function drawMinimap(canvas,e){
   canvas.width=m.width*s;canvas.height=m.height*s;
   ctx.fillStyle='#080d14';ctx.fillRect(0,0,canvas.width,canvas.height);
   for(let p=0;p<m.tiles.length;p++)if(e.fog[p]&&m.tiles[p]){
-    ctx.fillStyle=p===m.exit?'#68e0ca':e.fog[p]===VISIBLE?'#6a9299':'#344e5a';const {x,y}=pos(p,m.width);ctx.fillRect(x*s,y*s,s,s);
+    ctx.fillStyle=p===m.exit?COLORS.exitVisible:m.tiles[p]===2?COLORS.room:COLORS.corridor;
+    const {x,y}=pos(p,m.width);ctx.fillRect(x*s,y*s,s,s);
+    if(e.fog[p]===EXPLORED){ctx.fillStyle=COLORS.exploredOverlay;ctx.fillRect(x*s,y*s,s,s);}
   }
   for(const d of m.doors??[])if(d.discovered){const p=e.fog[d.a]?d.a:d.b;if(e.fog[p]){const {x,y}=pos(p,m.width);ctx.fillStyle='#cfa5ff';ctx.fillRect(x*s,y*s,s,s);}}
   const {x,y}=pos(e.position,m.width);ctx.fillStyle='#ffe19b';ctx.fillRect(x*s,y*s,s,s);
