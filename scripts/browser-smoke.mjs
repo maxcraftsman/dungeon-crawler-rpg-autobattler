@@ -59,11 +59,45 @@ try{
   await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:"+JSON.stringify(key)+",bubbles:true}));true");
   await until(()=>evaluate("document.querySelector('#fuel-number').textContent==='199 / 200'"),'first movement');
   assert.equal(await evaluate("document.querySelector('#notice').hidden"),true);
+  // Walk a real route on the generated map until the first adjacent monster.
+  const path=await evaluate(`(async()=>{
+    const {createFloor}=await import('/src/event-placer.js');
+    const {destination}=await import('/src/movement.js');
+    const m=createFloor(123),keys=['ArrowUp','ArrowRight','ArrowDown','ArrowLeft'];
+    const first=keys.indexOf(${JSON.stringify(key)});
+    const start=destination(m,m.start,first),monsters=new Set(m.objects.filter(o=>o.type==='MONSTER').map(o=>o.pos));
+    const q=[start],prev=new Map([[start,null]]);
+    let target=null;
+    for(let i=0;i<q.length;i++){
+      const p=q[i],neighbors=keys.map((_,d)=>destination(m,p,d));
+      if(neighbors.some(n=>monsters.has(n))){target=p;break;}
+      for(let d=0;d<4;d++){
+        const n=neighbors[d];if(n===null||n===m.exit||monsters.has(n)||prev.has(n))continue;
+        prev.set(n,{p,d});q.push(n);
+      }
+    }
+    if(target===null)throw Error('No reachable monster');
+    const route=[];for(let p=target;prev.get(p);p=prev.get(p).p)route.unshift(keys[prev.get(p).d]);
+    return route;
+  })()`);
+  assert.ok(path.length<180,'Encounter must be reachable within starting fuel');
+  for(const key of path){
+    if(await evaluate("!document.querySelector('#battle').hidden"))break;
+    await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:"+JSON.stringify(key)+",bubbles:true}));true");
+    await delay(240);
+  }
+  await until(()=>evaluate("!document.querySelector('#battle').hidden && document.querySelector('#battle-player h3')?.textContent==='Aquand' && document.querySelector('#battle-enemy h3')?.textContent"),'adjacent battle');
+  await until(()=>evaluate("document.querySelector('#battle-log li')!==null"),'battle action');
+  await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'battle resolution',20000);
+  assert.ok(await evaluate("['VICTORY','DEFEAT'].includes(document.querySelector('#battle-state').textContent)"));
+  await evaluate("document.querySelector('#battle-next').click();true");
+  await until(()=>evaluate("!document.querySelector('#expedition').hidden || !document.querySelector('#results').hidden || !document.querySelector('#battle').hidden"),'post battle');
+  assert.equal(await evaluate("document.querySelector('#notice').hidden"),true);
   await send('Page.navigate',{url:base+'/lab.html'},sessionId);
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID'"),'debug lab');
   await evaluate("document.querySelector('#seed').value='123';document.querySelector('#corridor-width').value='2';document.querySelector('#form').requestSubmit();true");
   await until(()=>evaluate("document.querySelector('#status')?.textContent==='VALID' && document.querySelector('#subtitle').textContent.includes('123')"),'wide corridor lab');
-  assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, and 2-cell debug map');
+  assert.deepEqual(exceptions,[]);console.log('Browser smoke passed: camp, canvas, minimap, keyboard movement, real autobattle, and 2-cell debug map');
 }finally{
   if(browser){const closed=once(browser,'exit').catch(()=>{});browser.kill();await Promise.race([closed,delay(2000)]);}
   server.kill();await rm(dir,{recursive:true,force:true,maxRetries:3,retryDelay:100});
