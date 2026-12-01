@@ -3,7 +3,7 @@
 Статус: данные генератора; интеграция в боевой модуль ожидает согласования.
 
 Источник: `scripts/creature_generator.py`, commit `74961fd2ee0a6c4619a0e21e74cdbcda0117cc53`.
-Воспроизведение JSON: `python scripts/build_creature_catalog.py`.
+Воспроизведение JSON: `python scripts/build_creature_catalog.py --seed 20261201`. Активная выборка отдельно: `src/data/creatures_level_1.json` (ровно 50 записей).
 
 ## Состав
 
@@ -17,7 +17,7 @@
 | A | 2 | 4% |
 | S | 1 | 1% |
 
-Квоты каталога не являются вероятностями появления. Пул активных шаблонов и веса должны обрабатываться отдельно при реализации встреч. Имена, активные ID и веса появления сохранены.
+Квоты каталога не являются вероятностями появления. Пул активных шаблонов и веса должны обрабатываться отдельно при реализации встреч. Имена и веса появления сохранены. Активная выборка перегенерирована с seed 20261201: 50 разных сочетаний Type × Element, без повторения стартовых заклинаний; Dragon/Water зарезервирован для Aquand. Тиры распределены случайно в рамках фиксированных квот.
 
 ## Aquand
 
@@ -57,56 +57,56 @@ HP = 10 для D/C/B/A, 15 для S. Value — скрытый статическ
 
 | ID | Name | Type | Element | Tier | HP | MP | Initiative | Damage | Physical base | Magic base | MP cost | Value | Physical ability | Magic ability |
 |---|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
-| dragon_light_d | Solwyrm | Dragon | Light | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Солнечное дыхание |
-| dragon_darkness_d | Noctwyrm | Dragon | Darkness | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Дыхание бездны |
-| dragon_fire_c | Emberwyrm | Dragon | Fire | C | 10 | 15 | 6 | 3 | 1 | 8 | 6 | 120 | Удар хвостом | Огненное дыхание |
-| dragon_nature_d | Thornwyrm | Dragon | Nature | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Ядовитое дыхание |
-| dragon_earth_d | Granwyrm | Dragon | Earth | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Каменное дыхание |
-| beast_darkness_c | Duskfang | Beast | Darkness | C | 10 | 15 | 6 | 4 | 1 | 6 | 6 | 120 | Поцарапать | Рык кошмара |
-| beast_water_d | Frostpaw | Beast | Water | D | 10 | 10 | 6 | 3 | 1 | 4 | 6 | 100 | Поцарапать | Морозные когти |
-| beast_fire_d | Ashfang | Beast | Fire | D | 10 | 10 | 6 | 3 | 1 | 4 | 6 | 100 | Поцарапать | Пламенные когти |
-| beast_nature_c | Briarhide | Beast | Nature | C | 10 | 15 | 6 | 4 | 1 | 6 | 6 | 120 | Поцарапать | Терновая ярость |
+| beast_nature_a | Briarhide | Beast | Nature | A | 10 | 15 | 8 | 5 | 1 | 8 | 6 | 140 | Поцарапать | Терновая ярость |
+| insect_nature_d | Acidmantis | Insect | Nature | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Кислотный плевок |
+| construct_earth_d | Gravelcore | Construct | Earth | D | 10 | 10 | 4 | 4 | 1 | 6 | 6 | 100 | Дробящий удар | Гравийная бомба |
+| insect_fire_a | Cinderhornet | Insect | Fire | A | 10 | 15 | 9 | 4 | 1 | 8 | 6 | 140 | Укус | Раскалённое жало |
+| insect_darkness_d | Shadefly | Insect | Darkness | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Рой теней |
 | beast_earth_d | Stonehoof | Beast | Earth | D | 10 | 10 | 6 | 3 | 1 | 4 | 6 | 100 | Поцарапать | Сейсмический топот |
-| insect_light_d | Glowmoth | Insect | Light | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Световая пыльца |
-| insect_darkness_c | Shadefly | Insect | Darkness | C | 10 | 15 | 7 | 3 | 1 | 6 | 6 | 120 | Укус | Рой теней |
-| insect_water_d | Crystalwasp | Insect | Water | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Кристальный яд |
-| insect_fire_d | Cinderhornet | Insect | Fire | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Раскалённое жало |
-| insect_nature_c | Acidmantis | Insect | Nature | C | 10 | 15 | 7 | 3 | 1 | 6 | 6 | 120 | Укус | Кислотный плевок |
-| bird_light_d | Sunplume | Bird | Light | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Солнечное перо |
-| bird_darkness_d | Eclipsewing | Bird | Darkness | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Крылья затмения |
-| bird_water_c | Frostfeather | Bird | Water | C | 10 | 15 | 8 | 2 | 1 | 6 | 6 | 120 | Клювок | Морозное перо |
+| dragon_earth_d | Granwyrm | Dragon | Earth | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Каменное дыхание |
+| beast_light_b | Dawnclaw | Beast | Light | B | 10 | 15 | 7 | 5 | 1 | 6 | 6 | 130 | Поцарапать | Лучистый рык |
+| construct_water_s | Cryocore | Construct | Water | S | 15 | 15 | 6 | 6 | 1 | 10 | 6 | 150 | Дробящий удар | Криогенный импульс |
+| beast_fire_c | Ashfang | Beast | Fire | C | 10 | 15 | 6 | 4 | 1 | 6 | 6 | 120 | Поцарапать | Пламенные когти |
 | bird_fire_d | Flarewing | Bird | Fire | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Огненное перо |
-| bird_nature_d | Leafwing | Bird | Nature | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Листовой вихрь |
-| bird_earth_c | Dunefalcon | Bird | Earth | C | 10 | 15 | 8 | 2 | 1 | 6 | 6 | 120 | Клювок | Песчаный шквал |
-| demon_light_d | Luxbane | Demon | Light | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Кара света |
-| demon_darkness_d | Voidfiend | Demon | Darkness | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Разлом бездны |
-| demon_water_c | Frostfiend | Demon | Water | C | 10 | 15 | 5 | 3 | 1 | 10 | 6 | 120 | Рывок | Холод преисподней |
-| demon_fire_d | Hellflare | Demon | Fire | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Адское пламя |
-| demon_nature_d | Blightfiend | Demon | Nature | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Порча чащи |
-| demon_earth_b | Riftfiend | Demon | Earth | B | 10 | 15 | 6 | 4 | 1 | 10 | 6 | 130 | Рывок | Разлом земли |
+| dragon_fire_c | Emberwyrm | Dragon | Fire | C | 10 | 15 | 6 | 3 | 1 | 8 | 6 | 120 | Удар хвостом | Огненное дыхание |
 | fish_light_d | Pearlfin | Fish | Light | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Луч глубин |
-| fish_darkness_d | Inkfin | Fish | Darkness | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Чернильная бездна |
-| fish_water_b | Tidefin | Fish | Water | B | 10 | 20 | 6 | 3 | 1 | 8 | 6 | 130 | Шлепок | Приливная волна |
-| fish_fire_d | Boilfin | Fish | Fire | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Кипящий поток |
-| fish_nature_d | Venomfin | Fish | Nature | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Ядовитая слизь |
-| fish_earth_b | Coralfin | Fish | Earth | B | 10 | 20 | 6 | 3 | 1 | 8 | 6 | 130 | Шлепок | Коралловый шип |
-| plant_light_d | Sunbloom | Plant | Light | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Солнечное цветение |
-| plant_darkness_d | Nightroot | Plant | Darkness | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Чёрные корни |
-| plant_water_b | Frostvine | Plant | Water | B | 10 | 20 | 5 | 3 | 1 | 10 | 6 | 130 | Хлыст | Морозная лоза |
-| plant_fire_d | Emberseed | Plant | Fire | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Пылающие семена |
-| plant_nature_d | Briarthorn | Plant | Nature | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Шипы чащи |
-| plant_earth_b | Rockroot | Plant | Earth | B | 10 | 20 | 5 | 3 | 1 | 10 | 6 | 130 | Хлыст | Каменные корни |
-| undead_light_d | Dawnwraith | Undead | Light | D | 10 | 10 | 5 | 3 | 1 | 6 | 6 | 100 | Протыкание | Последний свет |
-| undead_darkness_c | Soulshade | Undead | Darkness | C | 10 | 15 | 5 | 4 | 1 | 8 | 6 | 120 | Протыкание | Похищение души |
-| undead_water_a | Gravefrost | Undead | Water | A | 10 | 15 | 7 | 5 | 1 | 10 | 6 | 140 | Протыкание | Могильный иней |
-| undead_fire_d | Ashwraith | Undead | Fire | D | 10 | 10 | 5 | 3 | 1 | 6 | 6 | 100 | Протыкание | Погребальное пламя |
-| undead_nature_c | Rotspore | Undead | Nature | C | 10 | 15 | 5 | 4 | 1 | 8 | 6 | 120 | Протыкание | Споры тления |
-| undead_earth_a | Bonequake | Undead | Earth | A | 10 | 15 | 7 | 5 | 1 | 10 | 6 | 140 | Протыкание | Костяной обвал |
+| insect_light_b | Glowmoth | Insect | Light | B | 10 | 15 | 8 | 4 | 1 | 6 | 6 | 130 | Укус | Световая пыльца |
+| beast_darkness_c | Duskfang | Beast | Darkness | C | 10 | 15 | 6 | 4 | 1 | 6 | 6 | 120 | Поцарапать | Рык кошмара |
+| bird_water_d | Frostfeather | Bird | Water | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Морозное перо |
 | construct_light_d | Prismcore | Construct | Light | D | 10 | 10 | 4 | 4 | 1 | 6 | 6 | 100 | Дробящий удар | Призматический луч |
-| construct_water_c | Cryocore | Construct | Water | C | 10 | 15 | 4 | 5 | 1 | 8 | 6 | 120 | Дробящий удар | Криогенный импульс |
-| construct_fire_s | Thermocore | Construct | Fire | S | 15 | 15 | 6 | 6 | 1 | 10 | 6 | 150 | Дробящий удар | Термальный выброс |
-| construct_nature_d | Biocore | Construct | Nature | D | 10 | 10 | 4 | 4 | 1 | 6 | 6 | 100 | Дробящий удар | Биомагический разряд |
-| construct_earth_c | Gravelcore | Construct | Earth | C | 10 | 15 | 4 | 5 | 1 | 8 | 6 | 120 | Дробящий удар | Гравийная бомба |
+| fish_earth_c | Coralfin | Fish | Earth | C | 10 | 20 | 5 | 2 | 1 | 8 | 6 | 120 | Шлепок | Коралловый шип |
+| bird_nature_d | Leafwing | Bird | Nature | D | 10 | 10 | 8 | 1 | 1 | 4 | 6 | 100 | Клювок | Листовой вихрь |
+| insect_earth_c | Obsidianbeetle | Insect | Earth | C | 10 | 15 | 7 | 3 | 1 | 6 | 6 | 120 | Укус | Обсидиановое жало |
+| demon_water_d | Frostfiend | Demon | Water | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Холод преисподней |
+| plant_earth_d | Rockroot | Plant | Earth | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Каменные корни |
+| plant_water_d | Frostvine | Plant | Water | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Морозная лоза |
+| bird_darkness_c | Eclipsewing | Bird | Darkness | C | 10 | 15 | 8 | 2 | 1 | 6 | 6 | 120 | Клювок | Крылья затмения |
+| fish_water_d | Tidefin | Fish | Water | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Приливная волна |
+| dragon_nature_d | Thornwyrm | Dragon | Nature | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Ядовитое дыхание |
+| fish_nature_d | Venomfin | Fish | Nature | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Ядовитая слизь |
+| plant_nature_d | Briarthorn | Plant | Nature | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Шипы чащи |
+| bird_light_c | Sunplume | Bird | Light | C | 10 | 15 | 8 | 2 | 1 | 6 | 6 | 120 | Клювок | Солнечное перо |
+| undead_fire_b | Ashwraith | Undead | Fire | B | 10 | 15 | 6 | 5 | 1 | 8 | 6 | 130 | Протыкание | Погребальное пламя |
+| dragon_light_d | Solwyrm | Dragon | Light | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Солнечное дыхание |
+| undead_water_d | Gravefrost | Undead | Water | D | 10 | 10 | 5 | 3 | 1 | 6 | 6 | 100 | Протыкание | Могильный иней |
+| construct_fire_d | Thermocore | Construct | Fire | D | 10 | 10 | 4 | 4 | 1 | 6 | 6 | 100 | Дробящий удар | Термальный выброс |
+| undead_nature_b | Rotspore | Undead | Nature | B | 10 | 15 | 6 | 5 | 1 | 8 | 6 | 130 | Протыкание | Споры тления |
+| insect_water_d | Crystalwasp | Insect | Water | D | 10 | 10 | 7 | 2 | 1 | 4 | 6 | 100 | Укус | Кристальный яд |
+| dragon_darkness_d | Noctwyrm | Dragon | Darkness | D | 10 | 10 | 6 | 2 | 1 | 6 | 6 | 100 | Удар хвостом | Дыхание бездны |
+| construct_darkness_d | Nullcore | Construct | Darkness | D | 10 | 10 | 4 | 4 | 1 | 6 | 6 | 100 | Дробящий удар | Импульс пустоты |
+| plant_darkness_c | Nightroot | Plant | Darkness | C | 10 | 20 | 4 | 2 | 1 | 10 | 6 | 120 | Хлыст | Чёрные корни |
+| undead_light_d | Dawnwraith | Undead | Light | D | 10 | 10 | 5 | 3 | 1 | 6 | 6 | 100 | Протыкание | Последний свет |
+| undead_earth_c | Bonequake | Undead | Earth | C | 10 | 15 | 5 | 4 | 1 | 8 | 6 | 120 | Протыкание | Костяной обвал |
+| beast_water_c | Frostpaw | Beast | Water | C | 10 | 15 | 6 | 4 | 1 | 6 | 6 | 120 | Поцарапать | Морозные когти |
+| demon_darkness_d | Voidfiend | Demon | Darkness | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Разлом бездны |
+| demon_light_d | Luxbane | Demon | Light | D | 10 | 10 | 5 | 2 | 1 | 8 | 6 | 100 | Рывок | Кара света |
+| plant_light_d | Sunbloom | Plant | Light | D | 10 | 15 | 4 | 1 | 1 | 8 | 6 | 100 | Хлыст | Солнечное цветение |
+| plant_fire_c | Emberseed | Plant | Fire | C | 10 | 20 | 4 | 2 | 1 | 10 | 6 | 120 | Хлыст | Пылающие семена |
+| fish_darkness_d | Inkfin | Fish | Darkness | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Чернильная бездна |
+| demon_fire_b | Hellflare | Demon | Fire | B | 10 | 15 | 6 | 4 | 1 | 10 | 6 | 130 | Рывок | Адское пламя |
+| undead_darkness_d | Soulshade | Undead | Darkness | D | 10 | 10 | 5 | 3 | 1 | 6 | 6 | 100 | Протыкание | Похищение души |
+| demon_nature_c | Blightfiend | Demon | Nature | C | 10 | 15 | 5 | 3 | 1 | 10 | 6 | 120 | Рывок | Порча чащи |
+| fish_fire_d | Boilfin | Fish | Fire | D | 10 | 15 | 5 | 1 | 1 | 6 | 6 | 100 | Шлепок | Кипящий поток |
 
 ## Полный каталог — 270 шаблонов
 
