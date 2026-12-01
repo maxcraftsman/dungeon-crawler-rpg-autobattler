@@ -21,17 +21,37 @@ export function newCampaign(seed=newSeed(),best=null){
   if(!Number.isInteger(seed)||seed<1||seed>4294967295)throw Error('Seed должен быть от 1 до 4294967295');
   const ids=['aquand'];
   const fresh=freshSave();
-  return {...fresh,upgrades:{...fresh.upgrades,capacity:0},scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
+  return {...fresh,upgrades:{...fresh.upgrades,capacity:0},scrap:40,creatures:ids,selectedCreature:ids[0],selectedParty:[...ids],campaign:{rootSeed:seed,stage:0,xpVersion:2,xp:{},fusion:{},supplies:{gifts:0,medkits:0,shields:0},elapsed:0,steps:0,wins:0,best}};
 }
 export function validCampaign(c,ids){
   const n=(v,min,max)=>Number.isSafeInteger(v)&&v>=min&&v<=max;
   if(!c||!n(c.rootSeed,1,4294967295)||!n(c.stage,0,SECTORS.length)||!n(c.elapsed,0,Number.MAX_SAFE_INTEGER)||!n(c.steps,0,Number.MAX_SAFE_INTEGER)||!n(c.wins,0,Number.MAX_SAFE_INTEGER))return false;
-  if(!c.xp||!c.fusion||!c.supplies||!Object.entries(c.xp).every(([id,x])=>ids.includes(id)&&n(x,0,15)))return false;
+  if(c.xpVersion!==undefined&&c.xpVersion!==2)return false;
+  if(!c.xp||!c.fusion||!c.supplies||!Object.entries(c.xp).every(([id,x])=>ids.includes(id)&&n(x,0,c.xpVersion===2?MAX_CAMPAIGN_XP:15)))return false;
   if(!Object.entries(c.fusion).every(([id,x])=>ids.includes(id)&&n(x?.count,1,2)&&creatureTemplate(x.donor)))return false;
   return Object.entries(SUPPLIES).every(([k,s])=>n(c.supplies[k],0,s.max))&&(c.best===null||n(c.best,0,Number.MAX_SAFE_INTEGER));
 }
-export const MAX_CAMPAIGN_LEVEL=6;
-export function levelFor(xp=0){return Math.min(MAX_CAMPAIGN_LEVEL,1+Math.floor(xp/3));}
+// Total (cumulative) EXP thresholds, indexed by level-1.
+export const EXP_THRESHOLDS=Object.freeze([0,6,16,33,57,91,138,198,274,369,483,600,760,981,1281,1681,2202,2862,3682,4683,5883,7140,8520,10080,11880,13980,16440,19320,22680,26580,31080]);
+export const MAX_CAMPAIGN_LEVEL=EXP_THRESHOLDS.length;
+export const MAX_CAMPAIGN_XP=EXP_THRESHOLDS.at(-1);
+export function xpForLevel(level){
+  if(!Number.isInteger(level)||level<1||level>MAX_CAMPAIGN_LEVEL)throw Error('Invalid level');
+  return EXP_THRESHOLDS[level-1];
+}
+export function levelFor(xp=0){
+  let level=1;while(level<MAX_CAMPAIGN_LEVEL&&xp>=EXP_THRESHOLDS[level])level++;return level;
+}
+export function xpToNext(xp=0){const level=levelFor(xp);return level===MAX_CAMPAIGN_LEVEL?0:EXP_THRESHOLDS[level]-xp;}
+export function victoryXP(enemies){return enemies.reduce((sum,u)=>sum+(u.hp===0?3*u.level:0),0);}
+export function migrateCampaignXP(save){
+  if(save.campaign.xpVersion===2)return save;
+  const c=save.campaign,xp=Object.fromEntries(Object.entries(c.xp).map(([id,old])=>{
+    const level=Math.min(6,1+Math.floor(old/3)),base=xpForLevel(level);
+    return [id,level===6?base:base+Math.floor((xpForLevel(level+1)-base)*(old%3)/3)];
+  }));
+  return {...save,campaign:{...c,xpVersion:2,xp}};
+}
 const clampLevel=n=>Math.max(1,Math.min(MAX_CAMPAIGN_LEVEL,n));
 // Snapshot difficulty from the selected party, before generating the location.
 // Common encounters are slightly weaker so that attrition and recruitment remain viable.
@@ -126,7 +146,7 @@ export function routeHint(map,start,target=map.exit){
   }return null;
 }
 export class CampaignManager extends ExpeditionManager{
-  constructor(save,persist){super({...save,upgrades:{...save.upgrades,capacity:capacityRank(save)}},persist,CAMPAIGN_RULES);}
+  constructor(save,persist){super(migrateCampaignXP({...save,upgrades:{...save.upgrades,capacity:capacityRank(save)}}),persist,CAMPAIGN_RULES);}
   start(_ignored,config=CAMPAIGN_MAP){
     const c=this.save.campaign;if(c.stage>=SECTORS.length)throw Error('Кампания завершена. Начните новый забег.');
     const party=campaignParty(this.save),capacity=partyCapacity(this.save);if(party.length>capacity)throw Error('Отряд превышает вместимость машины.');
@@ -169,19 +189,21 @@ export class CampaignManager extends ExpeditionManager{
   retreat(){const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.pendingRecruits.length)return null;e.endReason??='Возвращение в лагерь';return this.complete();}
   finishBattle(){
     const e=this.exp,b=e?.battle;if(!b||b.status==='ACTIVE')return null;
-    const result=b.finish(),party=result.players,capturedIds=[],joined=[],overflow=[];
+    const result=b.finish(),party=result.players,capturedIds=[],joined=[],overflow=[],earnedXP=result.status==='VICTORY'?victoryXP(result.enemies):0,levelUps=[];
     if(result.status==='VICTORY'){
       const c=this.save.campaign,owned=new Set(ownedCreatures(this.save)),xp={...c.xp},boss=e.encounter.boss;
       for(const u of party)if(u.hp>0){
-        xp[u.template_id]=Math.min(15,(xp[u.template_id]??0)+(boss?3:1));
+        const previousLevel=u.level;
+        xp[u.template_id]=Math.min(MAX_CAMPAIGN_XP,(xp[u.template_id]??0)+earnedXP);
         const grown=campaignUnit(creatureTemplate(u.template_id),levelFor(xp[u.template_id]),c.fusion[u.template_id]);
         const missing=u.max_hp-u.hp;Object.assign(u,grown);u.hp=Math.max(1,u.max_hp-missing);
+        if(u.level>previousLevel)levelUps.push({id:u.template_id,name:u.name,from:previousLevel,to:u.level});
       }
       if(!boss)for(const enemy of result.enemies){
         const id=enemy.template_id;if(owned.has(id)||(!e.gifted&&['A','S'].includes(enemy.tier)))continue;
         owned.add(id);capturedIds.push(id);
         // Keep the captured creature's generated level even when sent directly to the collection.
-        const level=clampLevel(enemy.level);xp[id]=(level-1)*3;
+        const level=clampLevel(enemy.level);xp[id]=xpForLevel(level);
         if(party.length<e.unitCapacity){party.push(campaignUnit(creatureTemplate(id),level));joined.push(id);}else overflow.push(id);
       }
       const selectedParty=party.map(u=>u.template_id);
@@ -192,7 +214,7 @@ export class CampaignManager extends ExpeditionManager{
     }else e.endReason='Поражение в бою — эвакуация';
     e.party=party;e.pendingRecruits=overflow;e.battle=null;e.encounter=null;
     if(e.endReason)this.complete();else this.checkEncounter();
-    return {...result,players:party,captured:capturedIds.length>0,capturedIds,joined,overflow};
+    return {...result,players:party,captured:capturedIds.length>0,capturedIds,joined,overflow,earnedXP,levelUps};
   }
   complete(){
     const e=this.exp;if(!e||e.status!=='ACTIVE'||e.battle||e.pendingRecruits.length||(e.fuel>0&&!e.endReason))return null;

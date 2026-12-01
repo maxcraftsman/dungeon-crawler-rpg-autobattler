@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,enemyLevelProfile,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpForLevel,xpToNext,victoryXP,EXP_THRESHOLDS,MAX_CAMPAIGN_LEVEL,MAX_CAMPAIGN_XP,migrateCampaignXP,enemyLevelProfile,SECTORS,routeHint,fuse,buySupply} from '../src/campaign.js';
 import {ACTIVE_CREATURES,creatureTemplate,ownedCreatures} from '../src/creatures.js';
 import {SaveManager,validSave} from '../src/save-manager.js';
 import {Battle,forecastBattle} from '../src/battle.js';
@@ -23,7 +23,7 @@ test('sectors always generate a reachable boss, seeded encounters and single foe
   }
 });
 test('fusion consumes donor, retains inherited spell and upgrades persist',()=>{
-  const a=newCampaign(12),core='aquand',donor=ACTIVE_CREATURES[0].template_id;a.creatures.push(donor);a.selectedParty.push(donor);a.scrap=500;a.campaign.xp[core]=3;
+  const a=newCampaign(12),core='aquand',donor=ACTIVE_CREATURES[0].template_id;a.creatures.push(donor);a.selectedParty.push(donor);a.scrap=500;a.campaign.xp[core]=xpForLevel(2);
   const s=fuse(a,core,donor,()=>{});assert.ok(s);assert.ok(!s.creatures.includes(donor));assert.ok(!s.selectedParty.includes(donor));
   const unit=campaignParty(s).find(u=>u.template_id===core);assert.equal(unit.level,2);assert.ok(unit.inheritedSpell);assert.equal(unit.max_hp,creatureTemplate(core).max_hp+9);
   assert.equal(fuse(a,donor,core,()=>{}),null);assert.equal(buySupply(s,'gifts',()=>{}).campaign.supplies.gifts,1);
@@ -82,15 +82,15 @@ test('adaptive level profile uses only selected units, bounds and final guardian
   const units=levels=>levels.map(level=>({level}));
   assert.deepEqual(enemyLevelProfile(units([1,1,1]),0),{partyLevel:1,normalMin:1,normalMax:1,guardLevel:1,bossLevel:1});
   assert.deepEqual(enemyLevelProfile(units([2,4,6]),2),{partyLevel:4,normalMin:2,normalMax:3,guardLevel:3,bossLevel:4});
-  assert.deepEqual(enemyLevelProfile(units([5,6,6]),4),{partyLevel:6,normalMin:4,normalMax:5,guardLevel:5,bossLevel:6});
+  assert.deepEqual(enemyLevelProfile(units([30,31,31]),4),{partyLevel:31,normalMin:29,normalMax:30,guardLevel:30,bossLevel:31});
   assert.equal(enemyLevelProfile(units([3]),4).bossLevel,4);
   assert.throws(()=>enemyLevelProfile([],0));
 });
 test('same location seed scales enemies from starting formation and freezes levels for expedition',()=>{
   const {m:a}=setup(42),{m:b}=setup(42),{m:c}=setup(42);
   const ids=b.save.creatures;
-  for(const id of ids)b.save.campaign.xp[id]=15;
-  const extra=ACTIVE_CREATURES.slice(0,2).map(u=>u.template_id);c.save.creatures.push(...extra);for(const id of extra)c.save.campaign.xp[id]=15;c.save.selectedParty=[ids[0]];
+  for(const id of ids)b.save.campaign.xp[id]=xpForLevel(6);
+  const extra=ACTIVE_CREATURES.slice(0,2).map(u=>u.template_id);c.save.creatures.push(...extra);for(const id of extra)c.save.campaign.xp[id]=xpForLevel(6);c.save.selectedParty=[ids[0]];
   const low=a.start(),high=b.start(),reserve=c.start();
   assert.equal(low.map.seed,high.map.seed);assert.deepEqual(low.map.tiles,high.map.tiles);
   const groups=e=>e.map.objects.filter(o=>o.type==='MONSTER');
@@ -104,7 +104,7 @@ test('same location seed scales enemies from starting formation and freezes leve
   for(const u of high.party)u.level=1;
   assert.deepEqual(high.map.objects,before);assert.ok(Object.isFrozen(high.enemyLevels));
   assert.ok(b.retreat());
-  for(const id of ids)b.save.campaign.xp[id]=3;
+  for(const id of ids)b.save.campaign.xp[id]=xpForLevel(2);
   const next=b.start();assert.equal(next.enemyLevels.partyLevel,2);assert.equal(next.enemyLevels.bossLevel,2);
 });
 test('recruit level persists both in active formation and full-party reserve',()=>{
@@ -158,4 +158,28 @@ test('full vehicle queues new recruits, blocks travel, supports replace and skip
  assert.equal(m.resolveRecruit(second,old),false);assert.equal(m.resolveRecruit(first,'invalid'),false);
  assert.ok(m.resolveRecruit(first,old));assert.equal(e.party[0].template_id,first);assert.equal(e.party[0].level,2);assert.equal(saved().selectedParty[0],first);assert.ok(saved().creatures.includes(old));
  assert.ok(m.resolveRecruit(second));assert.equal(e.pendingRecruits.length,0);assert.ok(saved().creatures.includes(second));assert.equal(e.party.length,3);assert.ok(!e.party.some(u=>u.template_id===second));assert.equal(m.resolveRecruit(second),false);
+});
+
+test('EXP table exact thresholds and every level boundary through 31',()=>{
+ const expected=[0,6,16,33,57,91,138,198,274,369,483,600,760,981,1281,1681,2202,2862,3682,4683,5883,7140,8520,10080,11880,13980,16440,19320,22680,26580,31080];
+ assert.deepEqual(EXP_THRESHOLDS,expected);assert.equal(MAX_CAMPAIGN_LEVEL,31);assert.equal(MAX_CAMPAIGN_XP,31080);
+ for(let i=0;i<expected.length;i++){assert.equal(xpForLevel(i+1),expected[i]);assert.equal(levelFor(expected[i]),i+1);if(i)assert.equal(levelFor(expected[i]-1),i);assert.equal(xpToNext(expected[i]),i===30?0:expected[i+1]-expected[i]);}
+ assert.equal(levelFor(999999),31);assert.equal(victoryXP([{level:1,hp:0},{level:4,hp:0},{level:3,hp:1}]),15);
+});
+test('victory grants 3 EXP per defeated level to each survivor, not reserves, fallen or new recruits',()=>{
+ const {m}=setup(),extra=ACTIVE_CREATURES.filter(t=>t.tier==='D').slice(0,3).map(t=>t.template_id);
+ m.save.creatures.push(...extra);m.save.selectedParty.push(...extra.slice(0,2));m.save.campaign.xp.aquand=3;
+ const e=m.start();e.party[2].hp=0;
+ const enemies=ACTIVE_CREATURES.filter(t=>t.tier==='D'&&!m.save.creatures.includes(t.template_id)).slice(0,2).map((t,i)=>({...campaignUnit(t,i+1),hp:1,initiative:0,physical_power:0,magic_base_damage:0}));
+ e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,enemies,42);
+ const result=resolve(m);assert.equal(result.status,'VICTORY');assert.equal(result.earnedXP,9);
+ assert.equal(m.save.campaign.xp.aquand,12);assert.equal(m.save.campaign.xp[extra[0]],9);assert.equal(m.save.campaign.xp[extra[1]],undefined);assert.equal(m.save.campaign.xp[extra[2]],undefined);
+ assert.equal(m.save.campaign.xp[enemies[0].template_id],0);assert.equal(m.save.campaign.xp[enemies[1].template_id],6);
+ assert.equal(result.levelUps.length,2);assert.equal(result.levelUps[0].to,2);
+});
+test('legacy EXP migration preserves level and fractional progress, never runs twice',()=>{
+ const a=newCampaign(42);delete a.campaign.xpVersion;a.campaign.xp.aquand=5;
+ assert.ok(validCampaign(a.campaign,a.creatures));const b=migrateCampaignXP(a);assert.equal(b.campaign.xpVersion,2);assert.equal(b.campaign.xp.aquand,12);assert.equal(levelFor(b.campaign.xp.aquand),2);assert.equal(migrateCampaignXP(b),b);
+ const c=newCampaign(42);delete c.campaign.xpVersion;c.campaign.xp.aquand=15;
+ assert.equal(new CampaignManager(c,()=>{}).save.campaign.xp.aquand,91);assert.equal(levelFor(91),6);
 });

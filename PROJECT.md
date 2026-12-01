@@ -1,3 +1,5 @@
+> **EP branch:** the default game is the finite five-sector campaign. Current authoritative EP mechanics are in [docs/ep-campaign.md](docs/ep-campaign.md), including the cumulative EXP table for levels 1–31 and rewards of 3 EXP × defeated enemy level per surviving participant. The historical classic sandbox overview follows.
+
 # Digital Ruins — описание проекта
 
 **Версия:** 0.3.2 · **Дата среза:** 2026-12-01  

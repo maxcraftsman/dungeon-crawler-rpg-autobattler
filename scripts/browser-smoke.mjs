@@ -226,6 +226,7 @@ try{
   for(const key of route){if(await evaluate("!document.querySelector('#battle').hidden"))break;await evaluate("window.dispatchEvent(new KeyboardEvent('keydown',{code:"+JSON.stringify(key)+",bubbles:true}));true");await delay(160);}
   await until(()=>evaluate("!document.querySelector('#battle-next').hidden"),'full party victory',20000);
   assert.equal(await evaluate("document.querySelector('#battle-state').textContent"),'VICTORY');
+  assert.ok(await evaluate("document.querySelector('#battle-summary').textContent.includes('+3 EXP')"));
   await evaluate("document.querySelector('#battle-next').click();true");
   await until(()=>evaluate("!document.querySelector('#recruitment').hidden && document.querySelectorAll('#recruit-slots button').length===3"),'recruit replacement window');
   await fitSizes('EP recruit replacement');

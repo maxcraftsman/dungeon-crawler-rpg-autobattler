@@ -1,6 +1,6 @@
 import {SaveManager} from './save-manager.js';
 import {ExpeditionManager} from './expedition-manager.js';
-import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
+import {CampaignManager,newCampaign,validCampaign,campaignParty,campaignUnit,levelFor,xpToNext,victoryXP,enemyLevelProfile,SECTORS,SUPPLIES,supplyOffer,buySupply,fuse,routeHint,CAMPAIGN_RULES} from './campaign.js';
 import {GAME} from './game-config.js';
 import {selectedParty,selectedPartyIds,ownedCreatures,creatureTemplate,selectParty,ACTIVE_CREATURES} from './creatures.js';
 import {stats,offer,purchase,partyCapacity,CAPACITY_UPGRADE} from './upgrade-manager.js';
@@ -13,6 +13,7 @@ const classic=new URLSearchParams(location.search).has('classic'),rules=classic?
 const sm=classic?new SaveManager(storage):new SaveManager(storage,'digital-ruins.ep.v1',s=>validCampaign(s.campaign,ownedCreatures(s)));
 const loaded=sm.load(),manager=classic?new ExpeditionManager(loaded,s=>sm.write(s)):new CampaignManager(loaded.campaign?loaded:newCampaign(),s=>sm.write(s));
 const levelRange=p=>p.normalMin===p.normalMax?String(p.normalMin):p.normalMin+'–'+p.normalMax;
+const xpLabel=id=>{const xp=manager.save.campaign.xp[id]??0,next=xpToNext(xp);return 'EXP '+xp+(next?' · до ↑ '+next:' · MAX');};
 const duration=ms=>Math.floor(ms/60000)+' мин '+Math.floor(ms/1000)%60+' сек';
 const campaignOnly=['campaign-panel','campaign-supplies','fusion-panel','field-tools','battle-controls'];
 for(const id of campaignOnly)$(id).hidden=classic;
@@ -82,7 +83,7 @@ function camp(){
     const t=classic?creatureTemplate(id):campaignUnit(creatureTemplate(id),levelFor(save.campaign.xp[id]),save.campaign.fusion[id]),btn=document.createElement('button');
     btn.type='button';btn.className='owned-unit';btn.setAttribute('aria-pressed',String(selected.includes(id)));btn.disabled=sm.blocked||(!selected.includes(id)&&selected.length>=capacity)||(selected.includes(id)&&selected.length===1);
     const name=document.createElement('strong'),meta=document.createElement('small');
-    name.textContent=t.name;meta.textContent=t.tier+' · '+t.element+' · HP '+t.max_hp+' · MP '+t.max_mp+(classic?'':' · Lv.'+t.level+' '+t.stage);
+    name.textContent=t.name;meta.textContent=t.tier+' · '+t.element+' · HP '+t.max_hp+' · MP '+t.max_mp+(classic?'':' · Lv.'+t.level+' · '+xpLabel(id));
     btn.append(name,meta);btn.addEventListener('click',()=>chooseCreature(id));return btn;
   }));
   $('creature-list').replaceChildren(...ACTIVE_CREATURES.map(u=>{const el=document.createElement('div');el.textContent=u.name+' · '+u.tier+' · '+u.element+' · HP '+u.max_hp+' · MP '+u.max_mp+' · '+u.magic_ability;return el;}));
@@ -151,7 +152,7 @@ $('active-creature').addEventListener('change',()=>{
 function renderPartyHud(party){
   $('exp-party').replaceChildren(...party.map(u=>{
     const row=document.createElement('div'),name=document.createElement('strong'),meta=document.createElement('small'),hp=document.createElement('progress');
-    row.className='party-hud-unit'+(u.hp===0?' defeated':'');name.textContent=u.name+' · '+u.tier+' · '+u.element+(classic?'':' · Lv.'+u.level);meta.textContent='HP '+u.hp+'/'+u.max_hp+' · MP '+u.mp+'/'+u.max_mp;
+    row.className='party-hud-unit'+(u.hp===0?' defeated':'');name.textContent=u.name+' · '+u.tier+' · '+u.element+(classic?'':' · Lv.'+u.level);meta.textContent='HP '+u.hp+'/'+u.max_hp+' · MP '+u.mp+'/'+u.max_mp+(classic?'':' · '+xpLabel(u.template_id));
     hp.className='hp-meter';hp.max=u.max_hp;hp.value=u.hp;hp.setAttribute('aria-label','HP '+u.name);row.append(name,meta,hp);return row;
   }));
 }
@@ -298,7 +299,7 @@ function showBattle(){
     if(battle.status==='ACTIVE'){if(!paused)battleTimer=setTimeout(tick,fast?40:rules.battleActionMs);return;}
     battleTick=null;$('battle-gift').disabled=true;$('battle-step').disabled=true;
     $('battle-state').textContent=battle.status;
-    $('battle-summary').textContent=battle.status==='VICTORY'?(classic?'Победа. Новые виды пополнят коллекцию и свободные места отряда.':(manager.exp.encounter.boss?'Страж повержен. Сектор очищен.':'Победа. Опыт и новые виды; A/S требуют приманку.'))+' Выжившие восстановят 20% MaxHP и 100% MP.':'Поражение. Экспедиция завершится, собранная добыча сохранится.';
+    $('battle-summary').textContent=battle.status==='VICTORY'?(classic?'Победа. Новые виды пополнят коллекцию и свободные места отряда.':(manager.exp.encounter.boss?'Страж повержен. ':'Победа. ')+'+'+victoryXP(battle.enemies)+' EXP каждому выжившему.')+' Выжившие восстановят 20% MaxHP и 100% MP.':'Поражение. Экспедиция завершится, собранная добыча сохранится.';
     $('battle-next').hidden=false;
   }
   battleTick=tick;
@@ -331,7 +332,7 @@ $('battle-next').addEventListener('click',()=>{
     const result=manager.finishBattle();if(!result)return;
     const e=manager.exp;
     if(e.status==='COMPLETED'){results(manager.save.lastResult);return;}
-    resumeAfterRecruit('Победа. '+(result.capturedIds.length?'Новых видов: '+result.capturedIds.length+'. ':'')+(result.joined.length?'В отряд: '+result.joined.map(id=>creatureTemplate(id).name).join(', ')+'. ':'')+'HP/MP выживших восстановлены.');
+    resumeAfterRecruit('Победа. '+(!classic?'+'+result.earnedXP+' EXP. '+result.levelUps.map(u=>u.name+' Lv.'+u.from+'→'+u.to+'.').join(' ')+' ':'')+(result.capturedIds.length?'Новых видов: '+result.capturedIds.length+'. ':'')+(result.joined.length?'В отряд: '+result.joined.map(id=>creatureTemplate(id).name).join(', ')+'. ':'')+'HP/MP выживших восстановлены.');
   }catch(error){notice(error.message);if(manager.exp.battle){$('battle-summary').textContent='Не удалось сохранить существо. Повторите сохранение.';$('battle-next').hidden=false;}else{show('expedition');render();}}
 });
 const keys={KeyW:0,ArrowUp:0,KeyD:1,ArrowRight:1,KeyS:2,ArrowDown:2,KeyA:3,ArrowLeft:3};
@@ -339,5 +340,5 @@ window.addEventListener('keydown',event=>{if(screen!=='expedition'||event.ctrlKe
 document.querySelectorAll('[data-dir]').forEach(btn=>btn.addEventListener('click',()=>move(Number(btn.dataset.dir))));
 $('interact').addEventListener('click',interact);
 if(sm.warning)notice(sm.warning+' Повреждённые данные не перезаписываются автоматически.');
-else if(!classic&&!loaded.campaign){try{sm.write(manager.save);}catch(e){notice(e.message);}}
+else if(!classic&&(!loaded.campaign||loaded.campaign.xpVersion!==2)){try{sm.write(manager.save);}catch(e){notice(e.message);}}
 camp();
