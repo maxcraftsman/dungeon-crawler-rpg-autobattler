@@ -58,7 +58,7 @@ test('fuel depletion on exit completes expedition instead of advancing',()=>{
 test('scrap grows with depth, fuel quantities and object placement remain the same for same seed',()=>{
   const a=createFloor(123),b=createFloor(123,{},[],GAME,5);
   assert.equal(scrapMultiplier(5),2);assert.ok(a.objects.some(o=>o.type==='SCRAP'));
-  assert.deepEqual(b.objects,a.objects.map(o=>o.type==='SCRAP'?{...o,amount:o.amount*2}:o));
+  assert.deepEqual(b.objects.map(({creatures,...o})=>o),a.objects.map(({creatures,...o})=>o.type==='SCRAP'?{...o,amount:o.amount*2}:o));
 });
 test('room fully visible on entry, explored on departure, camera fits room',()=>{
   const map={width:24,height:24,tiles:new Uint8Array(576),doors:[],rooms:[{x:3,y:3,w:11,h:11}]};

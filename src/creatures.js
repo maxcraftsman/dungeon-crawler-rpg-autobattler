@@ -26,15 +26,24 @@ export function elementMultiplier(attacker,target){
 const templates=new Map([STARTER,...ACTIVE_CREATURES].map(u=>[u.template_id,u]));
 export function creatureTemplate(id){return templates.get(id)??null;}
 export function ownedCreatures(save){return save.creatures??['aquand'];}
-export function selectedCreature(save){return instantiate(creatureTemplate(save.selectedCreature??'aquand')??STARTER);}
-export function selectOwned(save,id,persist){
-  if(!ownedCreatures(save).includes(id)||!creatureTemplate(id))return null;
-  if((save.selectedCreature??'aquand')===id)return save;
-  const next={...save,creatures:[...ownedCreatures(save)],selectedCreature:id};
+export function selectedPartyIds(save){return save.selectedParty??[save.selectedCreature??'aquand'];}
+export function selectedParty(save){return selectedPartyIds(save).map(id=>instantiate(creatureTemplate(id)??STARTER));}
+export function selectedCreature(save){return selectedParty(save)[0];}
+export function selectParty(save,ids,persist){
+  if(!Array.isArray(ids)||ids.length<1||ids.length>6||new Set(ids).size!==ids.length||ids.some(id=>!ownedCreatures(save).includes(id)||!creatureTemplate(id)))return null;
+  const next={...save,creatures:[...ownedCreatures(save)],selectedCreature:ids[0],selectedParty:[...ids]};
   persist(next);return next;
 }
+export function selectOwned(save,id,persist){return selectParty(save,[id],persist);}
 export function recruit(save,id,persist){
   if(!creatureTemplate(id)||ownedCreatures(save).includes(id))return null;
   const next={...save,creatures:[...ownedCreatures(save),id],selectedCreature:save.selectedCreature??'aquand'};
   persist(next);return next;
+}
+
+export function encounterCreatures(seed,position,floor){
+  const first=selectCreature(seed,position);
+  const r=rng((seed^Math.imul(position+1,0x27d4eb2d))>>>0);
+  const count=floor===1?1:int(r,1,Math.min(6,floor));
+  return [first,...Array.from({length:count-1},(_,i)=>selectCreature((seed^Math.imul(i+1,0x85ebca6b))>>>0,position))];
 }

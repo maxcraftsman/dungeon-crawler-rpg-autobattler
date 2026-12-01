@@ -12,6 +12,7 @@ export function validSave(s) {
     ((s.creatures===undefined&&s.selectedCreature===undefined)||
       (Array.isArray(s.creatures)&&s.creatures.includes('aquand')&&new Set(s.creatures).size===s.creatures.length&&
        s.creatures.every(id=>typeof id==='string'&&creatureTemplate(id))&&s.creatures.includes(s.selectedCreature))) &&
+    (s.selectedParty===undefined||(Array.isArray(s.selectedParty)&&s.selectedParty.length>=1&&s.selectedParty.length<=6&&new Set(s.selectedParty).size===s.selectedParty.length&&s.selectedParty.every(id=>s.creatures?.includes(id))&&s.selectedParty[0]===s.selectedCreature)) &&
     (s.lastResult===null || (typeof s.lastResult==='object' && s.lastResult.id===s.completed));
 }
 export class SaveManager {
@@ -22,7 +23,7 @@ export class SaveManager {
       if(raw===null)return freshSave();
       const saved=JSON.parse(raw);
       if(!validSave(saved))throw Error('Invalid save format');
-      return {...saved,creatures:saved.creatures??['aquand'],selectedCreature:saved.selectedCreature??'aquand'};
+      return {...saved,creatures:saved.creatures??['aquand'],selectedCreature:saved.selectedCreature??'aquand',selectedParty:saved.selectedParty??[saved.selectedCreature??'aquand']};
     } catch(e) {
       this.warning='Сохранение недоступно или повреждено: '+e.message;
       this.blocked=true;

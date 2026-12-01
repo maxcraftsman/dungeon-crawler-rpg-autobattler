@@ -19,42 +19,64 @@ export function recoverSurvivor(unit){
   }
   return unit;
 }
+export const MAX_PARTY=6;
+const alive=team=>team.filter(u=>u.hp>0);
 export class Battle {
   constructor(player,enemy,seed){
-    this.player={...player};this.enemy={...enemy};this.seed=seed;
+    this.players=(Array.isArray(player)?player:[player]).map(u=>({...u}));
+    this.enemies=(Array.isArray(enemy)?enemy:[enemy]).map(u=>({...u}));
+    this.player=this.players[0];this.enemy=this.enemies[0];this.seed=seed;
     this.random=rng(seed);this.round=0;this.order=[];this.status='ACTIVE';this.log=[];
-    if(this.player.hp<=0||this.enemy.hp<=0)throw Error('Battle requires living creatures');
+    if(this.players.length>MAX_PARTY||this.enemies.length>MAX_PARTY||!alive(this.players).length||!alive(this.enemies).length)throw Error('Battle requires 1–6 creatures per side and living combatants');
   }
   step(){
     if(this.status!=='ACTIVE')return null;
-    if(!this.order.length){
-      this.round++;
-      const delta=this.player.initiative-this.enemy.initiative;
-      const playerFirst=delta>0||(delta===0&&this.random()<.5);
-      this.order=playerFirst?['player','enemy']:['enemy','player'];
+    while(true){
+      if(!this.order.length){
+        this.round++;
+        const entries=[...this.players.map((u,index)=>({side:'player',index,u})),...this.enemies.map((u,index)=>({side:'enemy',index,u}))].filter(x=>x.u.hp>0);
+        // Keep the original seeded tie rule for 1v1; shuffle equal-initiative groups in larger fights.
+        if(entries.length===2&&this.players.length===1&&this.enemies.length===1){
+          const delta=this.player.initiative-this.enemy.initiative;
+          this.order=delta>0||(delta===0&&this.random()<.5)?entries:entries.reverse();
+        }else{
+          const groups=new Map();
+          for(const entry of entries){const key=entry.u.initiative;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(entry);}
+          this.order=[];
+          for(const key of [...groups.keys()].sort((a,b)=>b-a)){
+            const group=groups.get(key);
+            for(let i=group.length-1;i>0;i--){const j=Math.floor(this.random()*(i+1));[group[i],group[j]]=[group[j],group[i]];}
+            this.order.push(...group);
+          }
+        }
+      }
+      const {side,index,u:attacker}=this.order.shift();
+      if(attacker.hp<=0)continue;
+      const opponents=side==='player'?this.enemies:this.players;
+      // Target the first living opponent in formation; no attacks on defeated units.
+      const targetIndex=opponents.findIndex(u=>u.hp>0),target=opponents[targetIndex];
+      const action=chooseAction(attacker,target);attacker.mp-=action.cost;
+      const damage=Math.min(target.hp,action.damage);target.hp-=damage;
+      const event={round:this.round,side,index,targetIndex,attacker:attacker.name,target:target.name,ability:action.ability,kind:action.kind,damage,mpCost:action.cost,hp:target.hp,mp:attacker.mp};
+      this.log.push(event);
+      if(!alive(opponents).length){this.status=side==='player'?'VICTORY':'DEFEAT';this.order=[];}
+      return event;
     }
-    const side=this.order.shift(),other=side==='player'?'enemy':'player',attacker=this[side],target=this[other];
-    const action=chooseAction(attacker,target);attacker.mp-=action.cost;
-    const damage=Math.min(target.hp,action.damage);target.hp-=damage;
-    const event={round:this.round,side,attacker:attacker.name,target:target.name,ability:action.ability,kind:action.kind,damage,mpCost:action.cost,hp:target.hp,mp:attacker.mp};
-    this.log.push(event);
-    if(target.hp===0){this.status=side==='player'?'VICTORY':'DEFEAT';this.order=[];}
-    return event;
   }
   finish(){
-    // Return a terminal battle only once; recovery never revives a defeated creature.
     if(this.status==='ACTIVE')return null;
-    if(!this.finished){recoverSurvivor(this.player);recoverSurvivor(this.enemy);this.finished=true;}
-    return {status:this.status,player:{...this.player},enemy:{...this.enemy}};
+    if(!this.finished){[...this.players,...this.enemies].forEach(recoverSurvivor);this.finished=true;}
+    const players=this.players.map(u=>({...u})),enemies=this.enemies.map(u=>({...u}));
+    return {status:this.status,players,enemies,player:players[0],enemy:enemies[0]};
   }
 }
-
 export function encounterSeed(mapSeed,position){return (mapSeed^Math.imul(position+1,0x85ebca6b))>>>0;}
 export function forecastBattle(player,enemy,seed){
   const b=new Battle(player,enemy,seed);
   for(let i=0;i<10000&&b.status==='ACTIVE';i++)b.step();
   if(b.status==='ACTIVE')return null;
-  const finalHP=b.player.hp,enemyHP=b.enemy.hp,rounds=b.round;
+  const finalHP=b.players.reduce((n,u)=>n+u.hp,0),enemyHP=b.enemies.reduce((n,u)=>n+u.hp,0),rounds=b.round;
+  const finalPlayers=b.players.map(u=>({...u})),finalEnemies=b.enemies.map(u=>({...u}));
   const result=b.finish();
-  return {status:result.status,rounds,finalHP,enemyHP,recoveredHP:result.player.hp,recoveredMP:result.player.mp};
+  return {status:result.status,rounds,finalHP,enemyHP,recoveredHP:result.players.reduce((n,u)=>n+u.hp,0),recoveredMP:result.players.reduce((n,u)=>n+u.mp,0),players:result.players,enemies:result.enemies,finalPlayers,finalEnemies};
 }

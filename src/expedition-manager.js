@@ -1,5 +1,5 @@
 import {GAME} from './game-config.js';
-import {selectedCreature,selectCreature,recruit} from './creatures.js';
+import {selectedParty,selectCreature,creatureTemplate,instantiate,ownedCreatures} from './creatures.js';
 import {Battle,encounterSeed,forecastBattle} from './battle.js';
 import {stats} from './upgrade-manager.js';
 import {createFloor} from './event-placer.js';
@@ -14,7 +14,7 @@ export class ExpeditionManager {
     if(this.exp?.status==='ACTIVE')throw Error('Expedition already active');
     if(!seed)seed=newSeed();
     const st=stats(this.save),map=createFloor(seed,config,this.save.artifacts,this.rules);
-    const exp={id:this.save.completed+1,status:'ACTIVE',seed:map.seed,config,map,floor:1,position:map.start,dir:0,fuelCapacity:st.fuelCapacity,fuel:st.fuelCapacity,visionRadius:st.visionRadius,scrap:0,fuelFound:0,artifacts:[],steps:0,previousExplored:0,fog:new Uint8Array(map.tiles.length),party:[selectedCreature(this.save)],battle:null,encounter:null,wins:0,recruited:0,endReason:null};
+    const exp={id:this.save.completed+1,status:'ACTIVE',seed:map.seed,config,map,floor:1,position:map.start,dir:0,fuelCapacity:st.fuelCapacity,fuel:st.fuelCapacity,visionRadius:st.visionRadius,scrap:0,fuelFound:0,artifacts:[],steps:0,previousExplored:0,fog:new Uint8Array(map.tiles.length),party:selectedParty(this.save),battle:null,encounter:null,wins:0,recruited:0,endReason:null};
     this.exp=exp;this.refresh();this.checkEncounter();return exp;
   }
   refresh(){const e=this.exp;discoverDoors(e.map,e.position);reveal(e.map,e.fog,e.position,e.visionRadius);}
@@ -25,32 +25,44 @@ export class ExpeditionManager {
     const monster=e.map.objects.find(o=>o.type==='MONSTER'&&!o.collected&&adjacent.has(o.pos));
     if(!monster)return false;
     e.encounter=monster;
-    e.battle=new Battle(e.party[0],monster.creature??selectCreature(e.map.attemptSeed,monster.pos), encounterSeed(e.map.seed,monster.pos));
+    e.battle=new Battle(e.party,monster.creatures??[monster.creature??selectCreature(e.map.attemptSeed,monster.pos)], encounterSeed(e.map.seed,monster.pos));
     return true;
   }
   forecast(monster){
     const e=this.exp;
     if(!e||e.status!=='ACTIVE'||e.battle||e.endReason||!monster||monster.type!=='MONSTER'||monster.collected||e.fog[monster.pos]!==2||!e.map.objects.includes(monster))return null;
-    const enemy=monster.creature??selectCreature(e.map.attemptSeed,monster.pos);
-    return {enemy,player:e.party[0],prediction:forecastBattle(e.party[0],enemy,encounterSeed(e.map.seed,monster.pos))};
+    const enemies=monster.creatures??[monster.creature??selectCreature(e.map.attemptSeed,monster.pos)];
+    return {enemies,players:e.party,enemy:enemies[0],player:e.party[0],prediction:forecastBattle(e.party,enemies,encounterSeed(e.map.seed,monster.pos))};
   }
   battleStep(){return this.exp?.battle?.step()??null;}
   finishBattle(){
     const e=this.exp,b=e?.battle;
     if(!b||b.status==='ACTIVE')return null;
     const result=b.finish();
-    let captured=false;
+    const capturedIds=[],joined=[];
+    const party=result.players;
     if(result.status==='VICTORY'){
-      // Persist capture before mutating expedition state. A failed write leaves the terminal fight retryable.
-      const next=recruit(this.save,result.enemy.template_id,this.persist);
-      if(next){this.save=next;e.recruited++;captured=true;}
+      const owned=new Set(ownedCreatures(this.save));
+      for(const enemy of result.enemies){
+        const id=enemy.template_id,template=creatureTemplate(id);
+        if(!template||owned.has(id))continue;
+        owned.add(id);capturedIds.push(id);
+        if(party.length<6&&!party.some(u=>u.template_id===id)){
+          party.push(instantiate(template));joined.push(id);
+        }
+      }
+      // A single atomic collection write before any expedition mutations.
+      if(capturedIds.length){
+        const next={...this.save,creatures:[...owned],selectedCreature:this.save.selectedCreature??'aquand'};
+        this.persist(next);this.save=next;e.recruited+=capturedIds.length;
+      }
       e.encounter.collected=true;e.wins++;
     }else e.endReason='Поражение в бою';
-    e.party[0]=result.player;
+    e.party=party;
     e.battle=null;e.encounter=null;
     if(e.endReason)this.complete();
     else this.checkEncounter();
-    return {...result,captured};
+    return {...result,captured:capturedIds.length>0,capturedIds,joined};
   }
   move(dir){
     const e=this.exp;
