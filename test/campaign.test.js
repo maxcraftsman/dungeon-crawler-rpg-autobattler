@@ -45,8 +45,9 @@ test('repair revives, rare recruitment needs gift and forecast stays determinist
   const enemy={...rare,tier:'S',hp:1,initiative:0,boss:false};e.encounter={boss:false,collected:false};e.battle=new Battle(e.party,[enemy],5);assert.ok(m.gift());assert.ok(!m.gift());resolve(m);assert.ok(m.save.creatures.includes(enemy.template_id));
   const p=campaignParty(m.save),q=[campaignUnit(creatureTemplate('aquand'))];assert.deepEqual(forecastBattle(p,q,5),forecastBattle(p,q,5));
 });
-test('real campaign bot navigates seeded maps, fights unmodified bosses and can win',()=>{
-  const {m}=setup(42);
+test('real campaign bots navigate seeded maps, fight unmodified bosses and can win',t=>{
+ for(const seed of [1,42,99,123,20261202]){
+  const {m}=setup(seed);
   for(let attempt=0;attempt<30&&m.save.campaign.stage<SECTORS.length;attempt++){
     // The bot chooses the strongest owned creatures, no teleportation or stat changes.
     const save=m.save,ids=[...save.creatures].sort((a,b)=>{
@@ -62,5 +63,7 @@ test('real campaign bot navigates seeded maps, fights unmodified bosses and can 
     }
     if(e.status==='ACTIVE')m.retreat();
   }
-  assert.equal(m.save.campaign.stage,SECTORS.length,'seed 42 should be completable with retries');
+  assert.equal(m.save.campaign.stage,SECTORS.length,'seed '+seed+' should be completable with retries');
+  t.diagnostic('seed='+seed+' expeditions='+m.save.completed+' steps='+m.save.campaign.steps+' wins='+m.save.campaign.wins+' species='+m.save.creatures.length);
+ }
 });

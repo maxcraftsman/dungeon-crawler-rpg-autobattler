@@ -8,6 +8,8 @@ const COLORS={
   exitVisible:'#68e0ca',exitExplored:'#3f7b73',
   FUEL:'#e8bc66',SCRAP:'#d7dde2',ARTIFACT:'#cfa5ff',MONSTER:'#d36d79',TRAP:'#ffa45c'
 };
+const THEMES=[{corridor:'#567d9d',room:'#568f9c',roomBorder:'#a2d9df'},{corridor:'#597e63',room:'#74a86d',roomBorder:'#bcdb99'},{corridor:'#93715f',room:'#a98064',roomBorder:'#e2ba90'},{corridor:'#7c70a1',room:'#a193bc',roomBorder:'#d8c6f2'},{corridor:'#714c66',room:'#a36b7c',roomBorder:'#efadac'}];
+const palette=m=>({...COLORS,...(THEMES[m.campaignStage]??{})});
 const pos=(p,w)=>({x:p%w,y:Math.floor(p/w)});
 export function cameraOrigin(map,p,view=VIEW){
   const {x,y}=pos(p,map.width),room=roomAt(map,p);
@@ -30,7 +32,7 @@ export function visibleMonsterAt(e,px,py){
   return e.map.objects.find(o=>o.pos===p&&o.type==='MONSTER'&&!o.collected)??null;
 }
 export function drawField(canvas,e,animation=null){
-  const ctx=canvas.getContext('2d'),m=e.map,now=pos(e.position,m.width);
+  const ctx=canvas.getContext('2d'),m=e.map,now=pos(e.position,m.width),colors=palette(m);
   const a=animation?pos(animation.from,m.width):now;
   const t=animation?animation.t:1,px=a.x+(now.x-a.x)*t,py=a.y+(now.y-a.y)*t;
   const before=cameraOrigin(m,animation?animation.from:e.position),after=cameraOrigin(m,e.position);
@@ -50,9 +52,9 @@ export function drawField(canvas,e,animation=null){
         ctx.fillRect(xx+2,yy+TILE-8,TILE-4,4);
       }else{
         const isRoom=m.tiles[p]===2;
-        ctx.fillStyle=isRoom?COLORS.room:COLORS.corridor;
+        ctx.fillStyle=isRoom?colors.room:colors.corridor;
         ctx.fillRect(xx+1,yy+1,TILE-2,TILE-2);
-        ctx.strokeStyle=isRoom?COLORS.roomBorder:COLORS.corridorBorder;
+        ctx.strokeStyle=isRoom?colors.roomBorder:colors.corridorBorder;
         ctx.lineWidth=2;
         ctx.strokeRect(xx+2,yy+2,TILE-4,TILE-4);
         ctx.fillStyle='rgba(255,255,255,0.05)';
@@ -70,11 +72,11 @@ export function drawField(canvas,e,animation=null){
   ctx.fillStyle='#ffdd94';ctx.fillRect(-9,-17,5,3);ctx.fillRect(4,-17,5,3);ctx.restore();
 }
 export function drawMinimap(canvas,e){
-  const m=e.map,ctx=canvas.getContext('2d'),s=Math.max(2,Math.floor(200/Math.max(m.width,m.height)));
+  const m=e.map,ctx=canvas.getContext('2d'),s=Math.max(2,Math.floor(200/Math.max(m.width,m.height))),colors=palette(m);
   canvas.width=m.width*s;canvas.height=m.height*s;
   ctx.fillStyle='#080d14';ctx.fillRect(0,0,canvas.width,canvas.height);
   for(let p=0;p<m.tiles.length;p++)if(e.fog[p]&&m.tiles[p]){
-    ctx.fillStyle=p===m.exit?COLORS.exitVisible:m.tiles[p]===2?COLORS.room:COLORS.corridor;
+    ctx.fillStyle=p===m.exit?COLORS.exitVisible:m.tiles[p]===2?colors.room:colors.corridor;
     const {x,y}=pos(p,m.width);ctx.fillRect(x*s,y*s,s,s);
     if(e.fog[p]===EXPLORED){ctx.fillStyle=COLORS.exploredOverlay;ctx.fillRect(x*s,y*s,s,s);}
   }

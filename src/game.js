@@ -126,7 +126,13 @@ function hud(){
   if(!classic){const hint=routeHint(e.map,e.position);$('field-tools-info').textContent='Сектор '+(e.campaignStage+1)+' / '+SECTORS.length+' · '+SECTORS[e.campaignStage].name+' · Выход: '+(hint?(['↑','→','↓','←'][hint.direction]??'здесь')+' / '+hint.steps+' шагов':'нет маршрута')+' · Защита: '+e.shields+' · Приманки: '+e.gifts;$('repair').textContent='Ремонт ('+e.medkits+')';$('repair').disabled=e.medkits<=0||!e.party.some(u=>u.hp<u.max_hp)||!!e.endReason;$('retreat').disabled=!!e.endReason;}
 }
 function render(){hideTooltip();drawField($('field'),manager.exp);drawMinimap($('minimap'),manager.exp);hud();}
-function results(r){show('results');$('reason').textContent=r.reason;$('results-title').textContent=r.won?'Кампания завершена — победа':(!classic&&r.stage>manager.exp.campaignStage?'Сектор очищен':'Экспедиция завершена');rows('result-stats',[['Scrap собрано','+'+r.scrap],['Топливо найдено',r.fuelFound],['Артефакты',r.artifacts],['Исследовано клеток',r.explored],['Шаги',r.steps],['Достигнутый этаж',r.floor??1],['Победы',r.wins??0],['Новые существа',r.recruited??0],['Баланс Scrap',r.balance],['Seed',r.seed]]);}
+function results(r){
+  show('results');$('reason').textContent=r.reason;$('results-title').textContent=r.won?'Кампания завершена — победа':(!classic&&r.stage>manager.exp.campaignStage?'Сектор очищен':'Экспедиция завершена');
+  const data=[['Scrap собрано','+'+r.scrap],['Топливо найдено',r.fuelFound],['Артефакты',r.artifacts],['Исследовано клеток',r.explored],['Шаги',r.steps],['Победы',r.wins??0],['Новые существа',r.recruited??0],['Баланс Scrap',r.balance],['Seed сектора',r.seed]];
+  if(classic)data.splice(5,0,['Достигнутый этаж',r.floor??1]);
+  else {const c=manager.save.campaign;data.push(['Кампания',c.stage+' / '+SECTORS.length],['Общее время экспедиций',duration(c.elapsed)],['Всего боёв выиграно',c.wins],['Всего шагов',c.steps],['Коллекция',manager.save.creatures.length+' / '+(ACTIVE_CREATURES.length+1)],['Seed кампании',c.rootSeed]);if(r.won)data.push(['Лучшее время',duration(c.best)]);}
+  $('continue').textContent=r.won?'В лагерь / новая игра':'Продолжить в лагерь';rows('result-stats',data);
+}
 $('launch').addEventListener('click',()=>{if(!$('exp-seed').reportValidity())return;try{notice();if(classic)manager.start(Number($('exp-seed').value));else{sm.write(manager.save);manager.start();}show('expedition');$('message').textContent='';render();if(manager.exp.battle)showBattle();}catch(e){notice(e.message);}});
 $('continue').addEventListener('click',()=>{manager.exp=null;camp();});
 $('retry-save').addEventListener('click',()=>{try{const r=manager.complete();if(r){notice();results(r);}}catch(e){notice(e.message);}});
@@ -252,7 +258,10 @@ function showBattle(){
     $('battle-summary').textContent=battle.status==='VICTORY'?(classic?'Победа. Новые виды пополнят коллекцию и свободные места отряда.':(manager.exp.encounter.boss?'Страж повержен. Сектор очищен.':'Победа. Опыт и новые виды; A/S требуют приманку.'))+' Выжившие восстановят 20% MaxHP и 100% MP.':'Поражение. Экспедиция завершится, собранная добыча сохранится.';
     $('battle-next').hidden=false;
   }
-  battleTick=tick;battleTimer=setTimeout(tick,classic?rules.battleActionMs:450);
+  battleTick=tick;
+  const rare=!classic&&!manager.exp.encounter.boss&&manager.exp.gifts>0&&battle.enemies.some(u=>['A','S'].includes(u.tier)&&!ownedCreatures(manager.save).includes(u.template_id));
+  if(rare){paused=true;$('battle-pause').textContent='Автобой';$('battle-step').disabled=false;$('battle-summary').textContent='Редкий вид! Используйте приманку до победы, затем возобновите бой.';}
+  else battleTimer=setTimeout(tick,classic?rules.battleActionMs:450);
 }
 $('battle-next').addEventListener('click',()=>{
   try{
@@ -268,4 +277,5 @@ window.addEventListener('keydown',event=>{if(screen!=='expedition'||event.ctrlKe
 document.querySelectorAll('[data-dir]').forEach(btn=>btn.addEventListener('click',()=>move(Number(btn.dataset.dir))));
 $('interact').addEventListener('click',interact);
 if(sm.warning)notice(sm.warning+' Повреждённые данные не перезаписываются автоматически.');
+else if(!classic&&!loaded.campaign){try{sm.write(manager.save);}catch(e){notice(e.message);}}
 camp();

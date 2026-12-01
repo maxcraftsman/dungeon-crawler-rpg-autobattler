@@ -1,3 +1,6 @@
+# EP branch — current campaign entry points
+Default / runs src/game.js in EP mode. /?classic=1 preserves the original endless sandbox. See docs/ep-campaign.md for current mechanics, src/campaign.js for campaign state, map preparation, growth, supplies, fusion and progression, test/campaign.test.js for deterministic and end-to-end simulation tests. The campaign uses a separate digital-ruins.ep.v1 localStorage key. The legacy architecture below describes the classic mode, not the EP finite campaign.
+
 # Digital Ruins — AI agent repository index
 
 > Browser-based single-player dungeon crawler / RPG autobattler. Current game version: v0.3.2, baseline gameplay commit 47902a1da4143dc10d5951cde6187cc74106efaf, snapshot 2026-12-01. No runtime npm dependencies; Node.js 22, ES modules, Canvas 2D, localStorage.

@@ -1,17 +1,17 @@
 import {ExpeditionManager} from './expedition-manager.js';
 import {GAME} from './game-config.js';
 import {freshSave} from './save-manager.js';
-import {ACTIVE_CREATURES,creatureTemplate,instantiate,ownedCreatures,selectedPartyIds} from './creatures.js';
-import {rng,int,shuffle,newSeed} from './random.js';
+import {ACTIVE_CREATURES,RARITY_WEIGHTS,creatureTemplate,instantiate,ownedCreatures,selectedPartyIds} from './creatures.js';
+import {rng,int,shuffle,newSeed,weighted} from './random.js';
 import {destination} from './movement.js';
 import {reachable} from './event-placer.js';
 
 export const SECTORS=Object.freeze([
-  {name:'Затопленный архив',boss:'Страж архива',level:1,count:1,guards:1,reward:90},
-  {name:'Лес сигнала',boss:'Терновый регент',level:1,count:2,guards:2,reward:140},
-  {name:'Кузница эха',boss:'Железный колосс',level:2,count:3,guards:3,reward:200},
-  {name:'Пустошь зеркал',boss:'Владыка отражений',level:2,count:4,guards:4,reward:270},
-  {name:'Нуль-реактор',boss:'Нуль-архонт',level:3,count:5,guards:5,reward:400}
+  {name:'Затопленный архив',boss:'Страж архива',elements:['Water','Earth'],level:1,count:1,guards:1,reward:90},
+  {name:'Лес сигнала',boss:'Терновый регент',elements:['Nature','Light'],level:1,count:2,guards:2,reward:140},
+  {name:'Кузница эха',boss:'Железный колосс',elements:['Earth','Fire'],level:2,count:3,guards:3,reward:200},
+  {name:'Пустошь зеркал',boss:'Владыка отражений',elements:['Light','Darkness'],level:2,count:4,guards:4,reward:270},
+  {name:'Нуль-реактор',boss:'Нуль-архонт',elements:['Darkness','Fire'],level:3,count:5,guards:5,reward:400}
 ]);
 export const CAMPAIGN_RULES=Object.freeze({...GAME,movementMs:85,battleActionMs:160,objectDensity:.10,fuelAmount:[20,40],scrapAmount:[15,35]});
 export const CAMPAIGN_MAP=Object.freeze({width:32,height:32,minRooms:4,maxRooms:7,minRoomSize:3,maxRoomSize:8});
@@ -54,9 +54,12 @@ export function fuse(save,core,donor,persist){
 }
 function sectorSeed(root,stage,attempt){return ((root^Math.imul(stage+1,0x9e3779b9)^Math.imul(attempt+1,0x85ebca6b))>>>0)||1;}
 function enemiesFor(r,stage,count,boss=false){
-  const spec=SECTORS[stage],pool=ACTIVE_CREATURES.filter(t=>stage===0?['D','C'].includes(t.tier):stage===1?t.tier!=='S':true);
+  const spec=SECTORS[stage],allowed=ACTIVE_CREATURES.filter(t=>stage===0?['D','C'].includes(t.tier):stage===1?t.tier!=='S':true);
+  const weights=Object.fromEntries(Object.entries(RARITY_WEIGHTS).filter(([tier])=>allowed.some(t=>t.tier===tier)));
   return Array.from({length:count},(_,i)=>{
-    const template=pool[int(r,0,pool.length-1)],unit=campaignUnit(template,spec.level);
+    const tier=weighted(r,weights),pool=allowed.filter(t=>t.tier===tier);
+    const themed=pool.filter(t=>spec.elements.includes(t.element)),choices=themed.length&&(boss&&i===0||r()<.65)?themed:pool;
+    const template=choices[int(r,0,choices.length-1)],unit=campaignUnit(template,spec.level);
     if(!boss)return unit;
     const bonus=i===0?5+stage*3:stage+1,max_hp=unit.max_hp+bonus;
     return {...unit,name:i===0?spec.boss:unit.name,max_hp,hp:max_hp,physical_power:unit.physical_power+(i===0?stage:0),boss:true};
@@ -71,10 +74,11 @@ export function prepareSector(map,stage){
     const p=candidates.pop(),count=stage===0?1:int(r,Math.max(1,spec.count-1),spec.count),creatures=enemiesFor(r,stage,count);
     objects.push({id:map.seed+':'+p,pos:p,type:'MONSTER',collected:false,creatures,creature:creatures[0]});
   }
-  for(let i=0;i<Math.min(candidates.length,2+stage);i++){
+  const trapCount=Math.min(candidates.length,2+stage);
+  for(let i=0;i<trapCount;i++){
     const p=candidates.pop();objects.push({id:map.seed+':'+p,pos:p,type:'TRAP',collected:false,amount:12+stage*3});
   }
-  const boss=enemiesFor(r,stage,spec.guards,true);
+  const boss=enemiesFor(r,stage,spec.guards,true);map.campaignStage=stage;
   objects.push({id:map.seed+':boss',pos:map.exit,type:'MONSTER',collected:false,boss:true,creatures:boss,creature:boss[0]});
   map.objects=objects;return map;
 }
