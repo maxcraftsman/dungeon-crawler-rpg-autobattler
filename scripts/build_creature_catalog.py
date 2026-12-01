@@ -3,9 +3,9 @@ from collections import Counter
 from dataclasses import asdict
 import json
 from pathlib import Path
-from creature_generator import CreatureGenerator, PROFILES, ELEMENTS, TIERS, WEIGHTS
+from creature_generator import CreatureGenerator, PROFILES, ELEMENTS, TIERS, WEIGHTS, VALUE_TARGETS, calculate_value
 
-GENERATOR_COMMIT = "ee88bff32fc813454621a45836909dec9d50fdc4"
+GENERATOR_COMMIT = "74961fd2ee0a6c4619a0e21e74cdbcda0117cc53"
 NAMES = {
     "Dragon": [
         "Solwyrm",
@@ -118,8 +118,12 @@ def build():
     assert all(c["level"] == 1 and c["hp"] == c["max_hp"] and
                c["mp"] == c["max_mp"] and c["magic_mp_cost"] <= c["max_mp"]
                for c in templates)
-    return dict(schema_version=1, generator_commit=GENERATOR_COMMIT, level=1,
-                rarity_weights=WEIGHTS, starter=STARTER,
+    assert all(c['value'] == VALUE_TARGETS[c['tier']] == calculate_value(
+        c['max_hp'], c['max_mp'], c['physical_power'] + c['physical_base_damage'],
+        c['magic_base_damage'] // 2, c['initiative']) for c in templates)
+    assert all(c['max_hp'] == (15 if c['tier'] == 'S' else 10) for c in templates)
+    return dict(schema_version=2, generator_commit=GENERATOR_COMMIT, level=1,
+                rarity_weights=WEIGHTS, rarity_values=VALUE_TARGETS, starter=STARTER,
                 active_template_ids=active_ids, templates=templates)
 
 if __name__ == "__main__":
